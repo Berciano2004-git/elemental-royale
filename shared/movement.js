@@ -24,6 +24,9 @@ export function moveWithCollision(world, x, z, dx, dz, radius) {
   if (canTraverse(world, nx, nz, radius)) return { x: nx, z: nz };
   if (dx !== 0 && canTraverse(world, x + dx, z, radius)) return { x: x + dx, z };
   if (dz !== 0 && canTraverse(world, x, z + dz, radius)) return { x, z: z + dz };
+  // Paso corto en la misma dirección: en un hueco entre dos props el paso
+  // completo no cabe, pero medio paso sí y el mago deja de quedarse clavado.
+  if (canTraverse(world, x + dx * 0.5, z + dz * 0.5, radius)) return { x: x + dx * 0.5, z: z + dz * 0.5 };
   // Deslizar por el obstáculo: si el paso recto y los dos ejes fallan, se
   // prueban giros cortos hacia los lados. Sin esto el mago se quedaba clavado
   // contra troncos, rocas y esquinas y había que rodear a mano.
@@ -36,6 +39,15 @@ export function moveWithCollision(world, x, z, dx, dz, radius) {
       const sin = Math.sin(angle);
       const rx = (ux * cos - uz * sin) * len;
       const rz = (ux * sin + uz * cos) * len;
+      if (canTraverse(world, x + rx, z + rz, radius)) return { x: x + rx, z: z + rz };
+    }
+    // Giros más cerrados y con medio paso: rodean un tronco o una esquina sin
+    // quedarse empujando de frente.
+    for (const angle of [0.25, -0.25, 0.65, -0.65, 1.15, -1.15]) {
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const rx = (ux * cos - uz * sin) * len * 0.55;
+      const rz = (ux * sin + uz * cos) * len * 0.55;
       if (canTraverse(world, x + rx, z + rz, radius)) return { x: x + rx, z: z + rz };
     }
     // Pared larga (costa, risco, ladera): casi en paralelo y con paso corto, el
@@ -66,7 +78,7 @@ export function terrainSlope(world, x, z, step = 3) {
 export function slopeFactor(world, x, z, wishX, wishZ) {
   const grade = terrainSlope(world, x, z);
   const uphill = wishX * grade.dx + wishZ * grade.dz;
-  return Math.max(0.6, Math.min(1.12, 1 - uphill * 0.65));
+  return Math.max(0.68, Math.min(1.12, 1 - uphill * 0.55));
 }
 
 // Paso de movimiento compartido por cliente y servidor. Antes cada lado
@@ -101,10 +113,13 @@ export function stepMotion(world, body, wishX, wishZ, speed, tuning, dt) {
   body.x = res.x;
   body.z = res.z;
   const leftover = Math.hypot(body.mvX, body.mvZ);
-  if (moved < 0.02 && leftover > 0.5) {
-    // Contra una pared la velocidad no sobrevive al choque.
-    body.mvX *= 0.15;
-    body.mvZ *= 0.15;
+  const expected = leftover * dt;
+  if (expected > 0.05 && moved < expected * 0.4) {
+    // Si apenas se avanza respecto a lo que pedía la velocidad, hay un choque:
+    // se pierde la mayor parte del impulso en vez de quedarse arrastrándose
+    // contra el obstáculo con el velocímetro alto.
+    body.mvX *= 0.3;
+    body.mvZ *= 0.3;
   } else if (!moving && leftover < 0.4) {
     body.mvX = 0;
     body.mvZ = 0;

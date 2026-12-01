@@ -505,7 +505,7 @@ El jugador local no espera al servidor. `GameView.update()`:
 - Aplica velocidad, aceleración y colisión **con la misma función** que el servidor:
   `shared/movement.js` → `stepMotion`. La velocidad cambia a un ritmo limitado (150 u/s² al
   arrancar, 130 al frenar), con tope de 64 u/s al caminar; la pendiente frena cuesta arriba
-  (hasta un 40 %) y suelta algo cuesta abajo, el agua reduce el empuje y la velocidad, y el
+  (hasta un tercio) y suelta algo cuesta abajo, el agua reduce el empuje y la velocidad, y el
   salto sigue una gravedad derivada de altura y duración (1,6 u y 0,8 s → 20 u/s²). Al ser el
   mismo código en ambos lados, la predicción no se separa de la instantánea.
 - Mueve `selfPred` y el modelo; el resto de magos se interpola hacia `targetX/targetZ` con una

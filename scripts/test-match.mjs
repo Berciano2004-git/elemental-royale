@@ -218,12 +218,20 @@ async function main() {
 
   if (gotSecond) {
     const s = selfSnapshot();
-    const zonesBefore = (latest.zones || []).length;
+    // No todas las combinaciones dejan una zona: algunas lanzan un proyectil o
+    // un dash instantáneo. Se acepta cualquiera de las tres huellas.
+    const effectsBefore = (latest.zones || []).length + (latest.projs || []).length;
+    let sawComboFx = false;
+    const watchFx = setInterval(() => {
+      if ((latest.fx || []).some((f) => f && f.k === 'combo' && f.i === s.id)) sawComboFx = true;
+    }, 40);
     send('combo', { ax: s.x + 120, az: s.z + 40 });
     await wait(400);
+    clearInterval(watchFx);
     const afterCombo = selfSnapshot();
     assert(afterCombo.cc > 0, 'la combinación elemental activó su recarga');
-    assert((latest.zones || []).length > zonesBefore, 'la combinación creó un efecto en el mundo');
+    const effectsAfter = (latest.zones || []).length + (latest.projs || []).length;
+    assert(sawComboFx || effectsAfter > effectsBefore, 'la combinación creó un efecto en el mundo');
     console.log('✓ combinación de', JSON.stringify(afterCombo.sl));
   } else {
     console.log('· no se pudo reunir dos elementos distintos a tiempo (la prueba principal sigue siendo válida)');
