@@ -62,6 +62,9 @@ try {
   sessionToken = `t${Date.now().toString(36)}`;
 }
 let roomCode = '';
+// Verdadero mientras el botón «Jugar» negocia la conexión: así un cierre
+// durante un reintento no manda al jugador al menú con un error encima.
+let joining = false;
 const reconnect = { active: false, left: 0, ticker: 0, retry: 0 };
 const roomCodeOf = (raw) => String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 let mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
@@ -310,8 +313,21 @@ async function joinGame() {
   }
   ui.setPlayBusy(true);
   ui.setConnection('Conectando con la sala…');
+  serverError = '';
+  joining = true;
   try {
-    await net.connect();
+    // El túnel público a veces devuelve un 502 suelto al abrir el WebSocket. En
+    // vez de dejar al jugador en el menú con un error, se reintenta solo.
+    for (let intento = 1; ; intento++) {
+      try {
+        await net.connect();
+        break;
+      } catch (error) {
+        if (intento >= 4 || serverError) throw error;
+        ui.setConnection(`Reintentando la conexión (${intento + 1}/4)…`);
+        await new Promise((resolve) => setTimeout(resolve, 700 * intento));
+      }
+    }
     joined = true;
     roomCode = ui.getRoom();
     net.send('join', { name: ui.getName(), look: ui.getLook(), room: roomCode, token: sessionToken, rules: ui.getRules() });
@@ -324,6 +340,7 @@ async function joinGame() {
     console.error(error);
     ui.setConnection('No se pudo conectar al servidor. Comprueba que esté arrancado e inténtalo de nuevo.', true);
   } finally {
+    joining = false;
     ui.setPlayBusy(false);
   }
 }
@@ -507,6 +524,10 @@ net.onClose((manual, wasConnected) => {
   // volver a él antes que mandar al jugador al menú y perder la ronda.
   if (inMatch && !matchEnded) {
     beginReconnect();
+    return;
+  }
+  if (joining) {
+    ui.setConnection('Reconectando con la sala…');
     return;
   }
   resetToHome(
