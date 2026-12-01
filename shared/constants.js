@@ -11,7 +11,9 @@ export const HALF_WORLD = WORLD_SIZE / 2;
 export const MAX_HP = 100;
 export const MAX_MANA = 100;
 export const MAX_STAMINA = 100;
-export const PLAYER_SPEED = 88;
+// Velocidad punta al caminar. Se sube despacio (ver stepMotion): el mago pesa,
+// arranca y frena con inercia en vez de cambiar de dirección al instante.
+export const PLAYER_SPEED = 64;
 export const PLAYER_RADIUS = 2.1;
 export const MATCH_PLAYERS = 10;
 // Tope de duración de una partida. Con el ritmo de tormenta por defecto la
@@ -22,7 +24,7 @@ export const MATCH_MAX_TIME = 540;
 // velocidad baja y no se puede correr ni saltar, así que cruzar un lago es una
 // decisión táctica y no un atajo gratis.
 export const SWIM_DEPTH = 0.32;
-export const SWIM_SPEED_MULT = 0.56;
+export const SWIM_SPEED_MULT = 0.5;
 
 export const TICK_RATE = 30;
 export const SNAPSHOT_RATE = 20;

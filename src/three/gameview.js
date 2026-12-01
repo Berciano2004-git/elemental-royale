@@ -9,7 +9,7 @@ import {
   SWIM_DEPTH,
   SWIM_SPEED_MULT,
 } from '../../shared/constants.js';
-import { moveWithCollision, normalizeInput } from '../../shared/movement.js';
+import { normalizeInput, stepMotion } from '../../shared/movement.js';
 import { createWorld } from '../../shared/worldgen.js';
 import { cargarMapa } from './mapas.js';
 import { WorldView } from './world.js';
@@ -615,7 +615,7 @@ export class GameView {
         this.jumpV = 0;
       } else {
         if (Array.isArray(selfSnap.sl) && selfSnap.sl.some((s) => s && s.e === 'wind')) speed *= 1.1;
-        if (this.input.sprint && selfSnap.st > 2) speed *= this.adminValue('move.runMultiplier', 1.32);
+        if (this.input.sprint && selfSnap.st > 2) speed *= this.adminValue('move.runMultiplier', 1.35);
       }
       // El servidor manda el factor exacto (barro, muro, ola, vórtice…):
       // antes el cliente usaba un 0,62 fijo y la predicción se adelantaba a
@@ -629,50 +629,44 @@ export class GameView {
         mz = 0;
       }
 
-      const airborne = this.jumpY > 0.01;
-      const airFactor = airborne ? 0.15 + this.adminValue('move.airControl', 0.35) * 0.85 : 1;
-      const rate = (mx || mz ? this.adminValue('move.accel', 30) : this.adminValue('move.decel', 30)) * airFactor;
-      const k = 1 - Math.exp(-rate * dt);
-      this.mvX += (mx * speed - this.mvX) * k;
-      this.mvZ += (mz * speed - this.mvZ) * k;
-      if (!mx && !mz && Math.hypot(this.mvX, this.mvZ) < 0.5) {
-        this.mvX = 0;
-        this.mvZ = 0;
-      }
-
-      const beforeX = this.selfPred.x;
-      const beforeZ = this.selfPred.z;
-      if (this.mvX || this.mvZ) {
-        const result = moveWithCollision(
-          this.worldData,
-          this.selfPred.x,
-          this.selfPred.z,
-          this.mvX * dt,
-          this.mvZ * dt,
-          this.collisionRadius()
-        );
-        this.selfPred.x = result.x;
-        this.selfPred.z = result.z;
-      }
-      this.selfMoving = Math.hypot(this.selfPred.x - beforeX, this.selfPred.z - beforeZ) > 0.05;
-      if (this.selfMoving === false && (this.mvX || this.mvZ)) {
-        this.mvX *= 0.2;
-        this.mvZ *= 0.2;
-      }
+      // Misma función que corre el servidor: si la predicción usara otra
+      // fórmula, cada instantánea corregiría al mago a tirones.
+      const body = { x: this.selfPred.x, z: this.selfPred.z, mvX: this.mvX, mvZ: this.mvZ };
+      const step = stepMotion(
+        this.worldData,
+        body,
+        mx,
+        mz,
+        speed,
+        {
+          accel: this.adminValue('move.accel', 150),
+          decel: this.adminValue('move.decel', 130),
+          airControl: this.adminValue('move.airControl', 0.35),
+          radius: this.collisionRadius(),
+          airborne: this.jumpY > 0.01,
+          swimming,
+        },
+        dt
+      );
+      this.selfPred.x = body.x;
+      this.selfPred.z = body.z;
+      this.mvX = body.mvX;
+      this.mvZ = body.mvZ;
+      this.selfMoving = step.moving;
       selfState.targetYaw = aimYaw;
       selfState.x = this.selfPred.x;
       selfState.z = this.selfPred.z;
       let yawDiff = selfState.targetYaw - selfState.yaw;
       while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
       while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-      selfState.yaw += yawDiff * Math.min(1, dt * this.adminValue('move.turnSpeed', 14));
+      selfState.yaw += yawDiff * Math.min(1, dt * this.adminValue('move.turnSpeed', 9));
 
       // Salto balístico compartido con el servidor: altura y duración definen
       // la gravedad, y la caída puede ser más contundente que la subida.
       if (this.jumpY > 0 || this.jumpV !== 0) {
         if (this.adminFlag('physics.enabled', true)) {
-          const h = this.adminValue('jump.height', 3.4);
-          const t = Math.max(0.1, this.adminValue('jump.duration', 0.55));
+          const h = this.adminValue('jump.height', 1.6);
+          const t = Math.max(0.1, this.adminValue('jump.duration', 0.8));
           const g = (8 * h) / (t * t);
           const fall = this.jumpV < 0 ? this.adminValue('jump.fallForce', 1.25) : 1;
           this.jumpV -= g * fall * dt;
@@ -700,7 +694,7 @@ export class GameView {
 
     // Velocidad de despegue del salto configurado: normaliza la subida y la
     // caída para que la pose se lea igual con cualquier altura.
-    const jumpVy0 = (4 * this.adminValue('jump.height', 3.4)) / Math.max(0.1, this.adminValue('jump.duration', 0.55));
+    const jumpVy0 = (4 * this.adminValue('jump.height', 1.6)) / Math.max(0.1, this.adminValue('jump.duration', 0.8));
     // Interpolación de los demás magos.
     for (const state of this.states.values()) {
       let moving = false;
@@ -1065,8 +1059,8 @@ export class GameView {
   jump() {
     if (!this.matchActive || this.frozen || this.swimming || this.jumpY > 0.01) return false;
     if (!this.adminFlag('physics.enabled', true)) return false;
-    const h = this.adminValue('jump.height', 3.4);
-    const t = Math.max(0.1, this.adminValue('jump.duration', 0.55));
+    const h = this.adminValue('jump.height', 1.6);
+    const t = Math.max(0.1, this.adminValue('jump.duration', 0.8));
     if (h <= 0) return false;
     this.jumpV = (4 * h) / t;
     this.jumpY = 0.001;

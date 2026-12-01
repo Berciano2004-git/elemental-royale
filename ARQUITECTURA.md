@@ -502,8 +502,12 @@ El jugador local no espera al servidor. `GameView.update()`:
 - Gira el vector de WASD con el rumbo de la cámara (arriba es «hacia donde miro», también en
   primera persona) y calcula el yaw hacia el punto de apuntado. Al servidor se le envía ya en
   coordenadas del mundo, porque él no conoce la cámara.
-- Aplica velocidad, aceleración y colisión **con las mismas fórmulas y constantes** que el
-  servidor.
+- Aplica velocidad, aceleración y colisión **con la misma función** que el servidor:
+  `shared/movement.js` → `stepMotion`. La velocidad cambia a un ritmo limitado (150 u/s² al
+  arrancar, 130 al frenar), con tope de 64 u/s al caminar; la pendiente frena cuesta arriba
+  (hasta un 40 %) y suelta algo cuesta abajo, el agua reduce el empuje y la velocidad, y el
+  salto sigue una gravedad derivada de altura y duración (1,6 u y 0,8 s → 20 u/s²). Al ser el
+  mismo código en ambos lados, la predicción no se separa de la instantánea.
 - Mueve `selfPred` y el modelo; el resto de magos se interpola hacia `targetX/targetZ` con una
   constante de suavizado de 12/s.
 

@@ -33,7 +33,7 @@ import {
 import { HALF_WORLD } from '../shared/constants.js';
 import { clamp, createWorld, elevationAt, findOpenSpot, MOUNTAIN_LEVEL } from '../shared/worldgen.js';
 import { loadBakedMap } from './mapas.js';
-import { moveWithCollision, normalizeInput } from '../shared/movement.js';
+import { moveWithCollision, normalizeInput, stepMotion } from '../shared/movement.js';
 import { SWIM_DEPTH, SWIM_SPEED_MULT } from '../shared/constants.js';
 import { STYLE_COLORS } from '../shared/palette.js';
 import { updateBots } from './bots.js';
@@ -65,15 +65,17 @@ const ZONE_DAMAGE_SCALE = 0.7;
 const SUMMON_DAMAGE_SCALE = { golem: 0.5, guardian: 0.55 };
 
 const ADMIN_RANGES = {
-  walkSpeed: [30, 220, PLAYER_SPEED],
-  runMult: [0.8, 2.5, 1.32],
-  accel: [1, 40, 30],
-  decel: [1, 40, 30],
+  walkSpeed: [30, 200, PLAYER_SPEED],
+  runMult: [1, 2.5, 1.35],
+  // Aceleración y frenado en unidades/s². Antes eran 30 y se aplicaban como una
+  // exponencial (el mago llegaba a su tope en 0,1 s); ahora son fuerzas reales.
+  accel: [10, 500, 150],
+  decel: [10, 500, 130],
   strafe: [0.3, 1.5, 1],
   back: [0.3, 1.5, 1],
   airControl: [0, 1, 0.35],
-  jumpHeight: [0, 10, 3.4],
-  jumpDuration: [0.2, 2, 0.55],
+  jumpHeight: [0, 10, 1.6],
+  jumpDuration: [0.2, 2, 0.8],
   fallForce: [0.5, 3, 1.25],
   maxHeight: [1, 20, 8],
   radius: [0.8, 4.5, PLAYER_RADIUS],
@@ -1802,26 +1804,27 @@ function createRoom(options = {}) {
       // La IA recorre el mapa con algo menos de velocidad para que una huida o
       // un cambio de cobertura del jugador tengan margen de reacción.
       if (p.bot) speed *= BOT_SPEED_SCALE;
-      const airborne = p.jumpY > 0.01;
-      const airFactor = airborne ? 0.15 + tune.airControl * 0.85 : 1;
-      const rate = (mx || mz ? tune.accel : tune.decel) * airFactor;
-      const blend = 1 - Math.exp(-rate * dt);
-      p.mvX += (mx * speed - p.mvX) * blend;
-      p.mvZ += (mz * speed - p.mvZ) * blend;
-      if (!mx && !mz && Math.hypot(p.mvX, p.mvZ) < 0.5) {
-        p.mvX = 0;
-        p.mvZ = 0;
-      }
-      const res = moveWithCollision(s.world, p.x, p.z, p.mvX * dt, p.mvZ * dt, tune.radius);
-      p.x = res.x;
-      p.z = res.z;
+      // Misma función que usa la predicción del cliente: inercia, pendiente,
+      // agua y colisión con un solo modelo.
+      const step = stepMotion(
+        s.world,
+        p,
+        mx,
+        mz,
+        speed,
+        {
+          accel: tune.accel,
+          decel: tune.decel,
+          airControl: tune.airControl,
+          radius: tune.radius,
+          airborne: p.jumpY > 0.01,
+          swimming: p.swimming,
+        },
+        dt
+      );
       p.velX = dt > 0 ? (p.x - p.prevX) / dt : 0;
       p.velZ = dt > 0 ? (p.z - p.prevZ) / dt : 0;
-      p.moving = Math.hypot(p.x - p.prevX, p.z - p.prevZ) > 0.1;
-      if (!p.moving && (p.mvX || p.mvZ)) {
-        p.mvX *= 0.2;
-        p.mvZ *= 0.2;
-      }
+      p.moving = step.moving;
 
       // Salto autoritativo: la altura y la duración configuradas definen la
       // gravedad, de modo que todos los clientes ven el mismo arco.

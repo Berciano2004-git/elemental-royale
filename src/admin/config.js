@@ -52,16 +52,20 @@ export const GROUPS = [
         title: 'Movimiento',
         note: 'Estos valores se envían al servidor en partida: la velocidad, la aceleración y el radio de colisión se aplican en cliente y servidor para que no haya tirones.',
         params: [
-          num('move.walkSpeed', 'Velocidad al caminar', 94, 30, 200, 1, { unit: 'u/s', sync: true }),
-          num('move.runMultiplier', 'Multiplicador al correr', 1.32, 1, 2.5, 0.01, { unit: '×', sync: true }),
-          num('move.accel', 'Aceleración', 30, 1, 40, 0.5, { unit: '/s', sync: true }),
-          num('move.decel', 'Desaceleración · fricción', 30, 1, 40, 0.5, { unit: '/s', sync: true }),
-          num('move.turnSpeed', 'Velocidad de giro', 14, 1, 40, 0.5, { unit: '/s' }),
+          num('move.walkSpeed', 'Velocidad al caminar', 64, 30, 200, 1, {
+            unit: 'u/s',
+            sync: true,
+            hint: 'Velocidad punta: se alcanza acelerando, no de golpe.',
+          }),
+          num('move.runMultiplier', 'Multiplicador al correr', 1.35, 1, 2.5, 0.01, { unit: '×', sync: true }),
+          num('move.accel', 'Aceleración', 150, 10, 500, 5, { unit: 'u/s²', sync: true }),
+          num('move.decel', 'Desaceleración · fricción', 130, 10, 500, 5, { unit: 'u/s²', sync: true }),
+          num('move.turnSpeed', 'Velocidad de giro', 9, 1, 40, 0.5, { unit: '/s' }),
           num('move.strafe', 'Movimiento lateral', 1, 0.3, 1.5, 0.01, { unit: '×', sync: true }),
           num('move.back', 'Movimiento hacia atrás', 1, 0.3, 1.5, 0.01, { unit: '×', sync: true }),
           num('move.airControl', 'Control en el aire', 0.35, 0, 1, 0.01, { unit: '×', sync: true }),
-          num('jump.height', 'Altura del salto', 3.4, 0, 10, 0.1, { unit: 'u', sync: true }),
-          num('jump.duration', 'Duración del salto', 0.55, 0.2, 2, 0.01, {
+          num('jump.height', 'Altura del salto', 1.6, 0, 10, 0.1, { unit: 'u', sync: true }),
+          num('jump.duration', 'Duración del salto', 0.8, 0.2, 2, 0.01, {
             unit: 's',
             sync: true,
             hint: 'Altura y duración definen la gravedad del salto.',
@@ -262,14 +266,14 @@ export const GROUPS = [
             hint: 'No hay simulación de masa completa: se usa para dividir los empujones y el retroceso.',
           }),
           {
-            ...num('physics.friction', 'Fricción', 30, 1, 40, 0.5, { unit: '/s', alias: 'move.decel' }),
+            ...num('physics.friction', 'Fricción', 130, 10, 500, 5, { unit: 'u/s²', alias: 'move.decel' }),
             label: 'Fricción · desaceleración',
           },
           {
             key: 'physics.resistance',
             label: 'Resistencia al avance',
             kind: 'readout',
-            get: () => 'No implementada',
+            get: () => 'Pendiente y agua',
           },
           num('physics.capsuleRadius', 'Radio de colisión', 2.1, 0.8, 4.5, 0.05, { unit: 'u', sync: true }),
           num('physics.capsuleHeight', 'Altura de la cápsula', 3.2, 1, 8, 0.1, {

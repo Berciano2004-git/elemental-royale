@@ -382,6 +382,11 @@ calculan exactamente el mismo terreno. El cliente predice su propio movimiento y
 con las instantáneas del servidor; el servidor valida distancias, recargas, maná, daño y
 recogidas. Los bots se identifican como IA en la lista de jugadores.
 
+El movimiento es físico y compartido (`shared/movement.js` → `stepMotion`): el mago acelera y
+frena con inercia (64 u/s de tope, 150 u/s² al arrancar y 130 al frenar), pierde velocidad
+cuesta arriba y la gana cuesta abajo, arrastra en el agua y salta con gravedad real. Servidor y
+cliente ejecutan la misma función, así que la predicción coincide con la posición autoritativa.
+
 ### Reglas de sala
 
 El creador de la sala (el primer mago que entra) decide tres cosas antes de empezar y el

@@ -52,6 +52,66 @@ export function moveWithCollision(world, x, z, dx, dz, radius) {
   return { x, z };
 }
 
+// Gradiente del terreno (altura por unidad horizontal) en un punto. Sirve para
+// que las cuestas cuesten: subir frena y bajar suelta un poco.
+export function terrainSlope(world, x, z, step = 3) {
+  if (!world || typeof world.heightAt !== 'function') return { dx: 0, dz: 0 };
+  const dx = (world.heightAt(x + step, z) - world.heightAt(x - step, z)) / (2 * step);
+  const dz = (world.heightAt(x, z + step) - world.heightAt(x, z - step)) / (2 * step);
+  return { dx, dz };
+}
+
+// Factor de velocidad por pendiente: cuesta arriba se pierde hasta un 40 %,
+// cuesta abajo se gana algo, pero nunca se convierte en una piedra que rueda.
+export function slopeFactor(world, x, z, wishX, wishZ) {
+  const grade = terrainSlope(world, x, z);
+  const uphill = wishX * grade.dx + wishZ * grade.dz;
+  return Math.max(0.6, Math.min(1.12, 1 - uphill * 0.65));
+}
+
+// Paso de movimiento compartido por cliente y servidor. Antes cada lado
+// perseguía la velocidad objetivo con una exponencial, que no es una fuerza:
+// ahora la velocidad cambia a un ritmo limitado (inercia de verdad), frena por
+// fricción, acusa la pendiente, arrastra en el agua y gasta el mismo impulso en
+// ambos lados. Por eso la predicción local no tira del mago.
+export function stepMotion(world, body, wishX, wishZ, speed, tuning, dt) {
+  const moving = Math.hypot(wishX, wishZ) > 0.001;
+  const airborne = !!tuning.airborne;
+  const swimming = !!tuning.swimming;
+  // En el aire no hay pendiente ni fricción de suelo: manda el control aéreo.
+  const slope = airborne ? 1 : slopeFactor(world, body.x, body.z, moving ? wishX : 0, moving ? wishZ : 0);
+  const target = Math.max(0, speed) * slope;
+  const control = airborne ? Math.max(0, tuning.airControl) : 1;
+  const water = swimming ? 0.55 : 1;
+  const rate = Math.max(0, (moving ? tuning.accel : tuning.decel) * control * water);
+
+  const desiredX = moving ? wishX * target : 0;
+  const desiredZ = moving ? wishZ * target : 0;
+  const dvx = desiredX - body.mvX;
+  const dvz = desiredZ - body.mvZ;
+  const distance = Math.hypot(dvx, dvz);
+  if (distance > 0.0001) {
+    const step = Math.min(1, (rate * dt) / distance);
+    body.mvX += dvx * step;
+    body.mvZ += dvz * step;
+  }
+
+  const res = moveWithCollision(world, body.x, body.z, body.mvX * dt, body.mvZ * dt, tuning.radius ?? 2);
+  const moved = Math.hypot(res.x - body.x, res.z - body.z);
+  body.x = res.x;
+  body.z = res.z;
+  const leftover = Math.hypot(body.mvX, body.mvZ);
+  if (moved < 0.02 && leftover > 0.5) {
+    // Contra una pared la velocidad no sobrevive al choque.
+    body.mvX *= 0.15;
+    body.mvZ *= 0.15;
+  } else if (!moving && leftover < 0.4) {
+    body.mvX = 0;
+    body.mvZ = 0;
+  }
+  return { moved, moving: moved > 0.02 };
+}
+
 export function clampAimToRange(x, z, ax, az, range) {
   let dx = ax - x;
   let dz = az - z;
