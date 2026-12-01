@@ -1631,6 +1631,28 @@ kbd {
   font-weight: 700;
 }
 
+/* El contador de bajas avisa cuando sube. */
+#hud-kills {
+  transition: color 0.2s;
+}
+
+#hud-kills.bump {
+  color: #ffd36b;
+  animation: kills-bump 0.45s ease-out;
+}
+
+@keyframes kills-bump {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 /* poderes */
 
 .hud-bottom-center {

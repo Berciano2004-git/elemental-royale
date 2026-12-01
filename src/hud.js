@@ -114,6 +114,8 @@ export class HUD {
     this.nameplates.clear();
     this.playerName.textContent = 'Mago';
     this.killsLabel.textContent = '0 eliminaciones';
+    this.killsLabel.classList.remove('bump');
+    this.lastKills = 0;
     this.aliveCount.textContent = String(MATCH_PLAYERS);
     this.matchTimer.textContent = '00:00';
     this.manaFill.style.width = '100%';
@@ -169,6 +171,14 @@ export class HUD {
     this.manaText.textContent = `${Math.round(self.mn)}`;
     this.staminaFill.style.width = `${Math.max(0, Math.min(100, self.st))}%`;
     this.killsLabel.textContent = self.k === 1 ? '1 eliminación' : `${self.k} eliminaciones`;
+    // Al sumar una eliminación el contador se nota: sin esto, en pantallas
+    // pequeñas (donde la lista de bajas está oculta) parece que no cuenta.
+    if (self.k > (this.lastKills ?? 0)) {
+      this.killsLabel.classList.remove('bump');
+      void this.killsLabel.offsetWidth;
+      this.killsLabel.classList.add('bump');
+    }
+    this.lastKills = self.k;
     this.aliveCount.textContent = snap.alive;
 
     this.matchTimer.textContent = this.formatTime(snap.time);

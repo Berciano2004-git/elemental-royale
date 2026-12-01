@@ -730,6 +730,7 @@ function createRoom(options = {}) {
       slowUntil: 0,
       slowFactor: 0.55,
       lastDamageAt: -99,
+      lastDamager: null,
       lastInputAt: 0,
       input: { x: 0, z: 0, sprint: false },
       moving: false,
@@ -1634,6 +1635,7 @@ function createRoom(options = {}) {
     }
     target.hp -= dmg;
     target.lastDamageAt = state.matchTime;
+    if (source && source !== target && source.kills !== undefined) target.lastDamager = source;
     if (!options.silent) {
       state.fx.push({ k: 'hit', x: target.x, z: target.z, i: target.id });
     }
@@ -1664,7 +1666,21 @@ function createRoom(options = {}) {
     p.alive = false;
     p.hp = 0;
     p.place = state.players.filter((x) => x.alive).length + 1;
-    if (killer && killer !== p) killer.kills++;
+    // Si lo remata la tormenta o el entorno (sin asesino), el mérito es de
+    // quien le dio el último golpe hace poco: pelear contra un mago y verlo
+    // morir fuera del círculo también cuenta como eliminación.
+    let credit = killer;
+    if (
+      (!credit || credit === p) &&
+      p.lastDamager &&
+      p.lastDamager !== p &&
+      p.lastDamager.alive !== undefined &&
+      state.matchTime - (p.lastDamageAt ?? -99) <= 10
+    ) {
+      credit = p.lastDamager;
+    }
+    if (credit && credit !== p) credit.kills++;
+    killer = credit;
     for (const slot of p.slots) {
       if (slot) dropPower(p, slot);
     }
