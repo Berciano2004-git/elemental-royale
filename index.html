@@ -133,7 +133,7 @@
             <button id="btn-settings" class="btn btn-ghost">Ajustes</button>
             <button id="btn-quit" class="btn btn-ghost">Salir</button>
           </div>
-          <p class="menu-note">Se juega en línea: los magos IA completan la partida si faltan jugadores. Comparte el enlace o el código de sala y tus amigos entran desde cualquier sitio.</p>
+          <p class="menu-note">Se juega en línea: los magos IA completan la partida si faltan jugadores. Las reglas de la sala (bots, vida y tormenta) se ajustan en el lobby. Comparte el enlace o el código de sala y tus amigos entran desde cualquier sitio.</p>
         </div>
 
         <div class="hero-card glass">
@@ -280,12 +280,29 @@
         <div class="lobby-players glass">
           <div class="lobby-players-head"><strong>Magos en la sala</strong><span id="lobby-count">1 / 10</span></div>
           <div id="lobby-player-list" class="lobby-player-list"></div>
-          <div class="lobby-bots-note">Los magos IA completan la partida: <strong id="lobby-bots">9</strong> bots listos.</div>
+          <div class="lobby-bots-note">Magos IA en la partida: <strong id="lobby-bots">9</strong>. Solo rellenan las plazas libres.</div>
         </div>
         <div class="lobby-side">
           <div class="lobby-preview glass">
             <div class="preview-frame small" id="preview-lobby"></div>
             <div class="lobby-preview-copy"><span class="eyebrow">Listo para luchar</span><strong id="lobby-wizard-name">Tu mago</strong><span id="lobby-countdown">15</span></div>
+          </div>
+          <div class="lobby-rules glass" id="lobby-rules-panel">
+            <div class="rules-head"><strong>Reglas de la sala</strong><span id="rules-state">Las decide el anfitrión</span></div>
+            <label class="rule-row" for="rule-bots">
+              <span>Magos IA<em>de 0 a 9</em></span>
+              <input id="rule-bots" type="range" min="0" max="9" step="1" value="9" />
+              <output id="rule-bots-value">9</output>
+            </label>
+            <label class="rule-row" for="rule-hp">
+              <span>Vida inicial<em>por mago</em></span>
+              <select id="rule-hp" class="select compact"></select>
+            </label>
+            <label class="rule-row" for="rule-storm">
+              <span>Tormenta<em>ritmo de cierre</em></span>
+              <select id="rule-storm" class="select compact"></select>
+            </label>
+            <p class="fineprint" id="rules-hint">Con 0 magos IA solo jugáis los que entréis: ideal para un duelo.</p>
           </div>
           <button id="btn-start" class="btn btn-primary btn-big hidden">Jugar ya</button>
           <div class="lobby-status glass" id="lobby-status">La partida comenzará automáticamente. Mientras tanto, puedes editar tu mago.</div>

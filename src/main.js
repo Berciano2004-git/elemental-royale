@@ -272,6 +272,11 @@ ui.init({
   },
   play: joinGame,
   start: () => net.send('start'),
+  // Solo el anfitrión puede cambiar las reglas; el servidor ignora al resto y
+  // devuelve las definitivas en el siguiente `lobby`.
+  onRules: (rules) => {
+    if (joined && !inMatch) net.send('rules', { rules });
+  },
   again: () => {
     ui.showScreen('lobby');
     ui.setLobbyStatus('Preparando la siguiente ronda…');
@@ -309,7 +314,7 @@ async function joinGame() {
     await net.connect();
     joined = true;
     roomCode = ui.getRoom();
-    net.send('join', { name: ui.getName(), look: ui.getLook(), room: roomCode, token: sessionToken });
+    net.send('join', { name: ui.getName(), look: ui.getLook(), room: roomCode, token: sessionToken, rules: ui.getRules() });
     ui.showScreen('lobby');
     ui.setLobbyStatus('Conectando con la sala…');
     ui.setConnection('');
@@ -559,7 +564,7 @@ async function attemptReconnect() {
   if (!reconnect.active) return;
   try {
     await net.connect();
-    net.send('join', { name: ui.getName(), look: ui.getLook(), room: roomCode, token: sessionToken });
+    net.send('join', { name: ui.getName(), look: ui.getLook(), room: roomCode, token: sessionToken, rules: ui.getRules() });
   } catch {
     /* se reintenta abajo */
   }
@@ -968,7 +973,7 @@ function updateNameplates() {
       id: state.id,
       name: state.name,
       bot: state.bot,
-      hp: state.hp,
+      hp: (state.hp / (state.maxHp || 100)) * 100,
       x: screen.x,
       y: screen.y,
       visible: onScreen,

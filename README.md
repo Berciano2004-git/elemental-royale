@@ -382,16 +382,33 @@ calculan exactamente el mismo terreno. El cliente predice su propio movimiento y
 con las instantáneas del servidor; el servidor valida distancias, recargas, maná, daño y
 recogidas. Los bots se identifican como IA en la lista de jugadores.
 
+### Reglas de sala
+
+El creador de la sala (el primer mago que entra) decide tres cosas antes de empezar y el
+servidor las aplica a todos:
+
+- **Magos IA (0–9):** cuántos bots rellenan las plazas libres. Con `0` no entra ninguno, así
+  que dos amigos pueden jugar un duelo limpio; con `9` (por defecto) la partida se completa
+  sola hasta diez magos.
+- **Vida inicial (50, 75, 100, 150 o 200):** la vida máxima de cada mago, bots incluidos.
+- **Tormenta (tranquila, normal o rápida):** multiplica los tiempos de espera y cierre de la
+  tormenta y ajusta su daño. El ritmo base ya es pausado: la primera fase tarda un minuto en
+  cerrarse.
+
+Las reglas se proponen al entrar, las adopta la sala al crearse y solo el anfitrión puede
+cambiarlas mientras se está en el lobby (`rules`). Al empezar una partida quedan congeladas, y
+el servidor valida cada valor: fuera de rango o desconocido se ignora, no se aplica.
+
 ### Protocolo (resumen)
 
-- Cliente → servidor: `join` (con `room` y `token` de sesión), `look`, `start`, `input`,
-  `select`, `jump`, `cast`, `combo`, `adminTune` y `adminTeleport` (los dos últimos solo si el
-  servidor habilita la consola).
+- Cliente → servidor: `join` (con `room`, `token` de sesión y `rules`), `look`, `rules`, `start`,
+  `input`, `select`, `jump`, `cast`, `combo`, `adminTune` y `adminTeleport` (los dos últimos solo
+  si el servidor habilita la consola).
 - Servidor → cliente: `welcome` (incluye `admin`), `lobby`, `start`, `snap`, `end`, `error`,
   `admin` (confirmación de tuning) y `adminTeleport` (resultado del salto).
-- Las instantáneas incluyen jugadores, proyectiles, zonas persistentes, tormenta, altura de
-  salto (`j`) y eventos visuales. El servidor no envía apariencias en cada tick: solo al
-  empezar la partida.
+- Las instantáneas incluyen jugadores, proyectiles, zonas persistentes, tormenta, vida máxima
+  (`mh`), altura de salto (`j`) y eventos visuales. El servidor no envía apariencias en cada
+  tick: solo al empezar la partida.
 
 ---
 

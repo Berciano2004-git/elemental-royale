@@ -158,10 +158,13 @@ export class HUD {
     if (!self) return;
     this.lastSelf = self;
 
-    const hp = Math.max(0, Math.min(100, self.hp));
-    this.hpFill.style.width = `${hp}%`;
+    // La vida máxima la fija la sala (50–200), así que las barras y el texto se
+    // miden contra ese tope y no contra 100.
+    const maxHp = Math.max(1, self.mh || 100);
+    const hp = Math.max(0, Math.min(maxHp, self.hp));
+    this.hpFill.style.width = `${(hp / maxHp) * 100}%`;
     this.shieldFill.style.width = `${Math.min(100, self.sh || 0)}%`;
-    this.hpText.textContent = `${Math.ceil(hp)} / 100`;
+    this.hpText.textContent = `${Math.ceil(hp)} / ${maxHp}`;
     this.manaFill.style.width = `${Math.max(0, Math.min(100, self.mn))}%`;
     this.manaText.textContent = `${Math.round(self.mn)}`;
     this.staminaFill.style.width = `${Math.max(0, Math.min(100, self.st))}%`;

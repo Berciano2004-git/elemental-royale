@@ -15,6 +15,7 @@
     "test:spells": "node scripts/test-spells.mjs",
     "test:bots": "node scripts/test-bots.mjs",
     "test:rooms": "node scripts/test-rooms.mjs",
+    "test:rules": "node scripts/test-rules.mjs",
     "test:limits": "node scripts/test-limits.mjs",
     "verify:public": "node scripts/verify-public.mjs",
     "mapa:hornear": "node scripts/hornear-mapa.mjs",

@@ -3,10 +3,12 @@
 
 import {
   DAMAGE_SCALE,
+  DEFAULT_ROOM_RULES,
   ELEMENT_KEYS,
   ELEMENTS,
   HATS,
   LOBBY_TIME,
+  MATCH_MAX_TIME,
   MATCH_PLAYERS,
   MAX_HIT_DAMAGE,
   MAX_HP,
@@ -25,6 +27,8 @@ import {
   defaultLook,
   randomLook,
   randomWizardName,
+  sanitizeRoomRules,
+  stormPhasesFor,
 } from '../shared/constants.js';
 import { HALF_WORLD } from '../shared/constants.js';
 import { clamp, createWorld, elevationAt, findOpenSpot, MOUNTAIN_LEVEL } from '../shared/worldgen.js';
@@ -212,6 +216,10 @@ function createRoom(options = {}) {
   let state = createLobbyState();
   let snapAcc = 0;
   let idleFor = 0;
+  // Reglas de la sala: bots de relleno, vida inicial y ritmo de tormenta. Las
+  // fija quien crea la sala (el primer mago que entra) y las aplica el
+  // servidor; a partir de ahí viajan en el lobby y en el inicio de partida.
+  let rules = { ...DEFAULT_ROOM_RULES };
 
   function createLobbyState() {
     return {
@@ -274,10 +282,13 @@ function createRoom(options = {}) {
 
   function broadcastLobby() {
     const joined = joinedClients();
+    // Los bots solo rellenan plazas libres y nunca superan el número pedido:
+    // con 0 bots, dos amigos juegan un duelo sin compañía artificial.
+    const freeSlots = Math.max(0, MATCH_PLAYERS - joined.length);
     const payload = {
       t: 'lobby',
       players: joined.map((c) => ({ id: c.id, name: c.name, look: c.look })),
-      bots: Math.max(0, MATCH_PLAYERS - joined.length),
+      bots: Math.min(rules.bots, freeSlots),
       countdown: state.phase === 'lobby' ? Math.max(0, Math.ceil(state.lobbyTimer)) : 0,
       inProgress: state.phase !== 'lobby',
       phase: state.phase,
@@ -285,6 +296,7 @@ function createRoom(options = {}) {
       capacity: MATCH_PLAYERS,
       room: code,
       grace: graceSeconds,
+      rules,
     };
     for (const client of joined) send(client.ws, payload);
   }
@@ -308,6 +320,7 @@ function createRoom(options = {}) {
       map: state.map || null,
       you: player.id,
       storm: stormPublic(),
+      rules: state.rules || rules,
       players: state.players.map((pl) => ({
         id: pl.id,
         name: pl.name,
@@ -315,6 +328,7 @@ function createRoom(options = {}) {
         bot: pl.bot,
         x: r1(pl.x),
         z: r1(pl.z),
+        mh: pl.maxHp,
       })),
       pickups: state.pickups.map(publicPickup),
     };
@@ -346,6 +360,12 @@ function createRoom(options = {}) {
     const token = sanitizeToken(msg.token);
     const waiting = token ? [...parked].find((c) => c.token === token) : null;
     if (waiting) return resume(waiting, ws);
+
+    // Sala recién creada (o vacía): las reglas que trae el primer mago son las
+    // de la partida. Los que lleguen después se adaptan a ellas.
+    if (joinedClients().length === 0 && parked.size === 0 && state.phase === 'lobby') {
+      rules = sanitizeRoomRules(msg.rules);
+    }
 
     const client = {
       id: nextClientId++,
@@ -432,6 +452,15 @@ function createRoom(options = {}) {
         if (!client.joined) return;
         client.look = sanitizeLook(msg.look);
         if (client.player && state.phase === 'lobby') client.player.look = client.look;
+        broadcastLobby();
+        break;
+      }
+      case 'rules': {
+        // Solo el anfitrión ajusta las reglas y solo antes de empezar: quien
+        // creó la sala manda, y una partida en curso nunca cambia a mitad.
+        if (!client.joined || state.phase !== 'lobby') return;
+        if (client.id !== hostClient()?.id) return;
+        rules = sanitizeRoomRules(msg.rules, rules);
         broadcastLobby();
         break;
       }
@@ -622,20 +651,26 @@ function createRoom(options = {}) {
     };
     snapAcc = 0;
 
+    // Reglas congeladas al empezar: la vida y la tormenta de esta partida no
+    // cambian aunque el anfitrión toque el lobby mientras se juega.
+    state.rules = { ...rules };
+    state.stormPhases = stormPhasesFor(state.rules.storm);
+
     const spawns = makeSpawnPoints(world, MATCH_PLAYERS);
     let spawnIndex = 0;
 
     for (const client of humans) {
       const spot = spawns[spawnIndex++];
-      const player = makePlayer(client.name, client.look, false, spot.x, spot.z);
+      const player = makePlayer(client.name, client.look, false, spot.x, spot.z, state.rules.hp);
       player.client = client;
       client.player = player;
       state.players.push(player);
     }
 
-    while (state.players.length < MATCH_PLAYERS) {
+    const botCount = Math.min(state.rules.bots, Math.max(0, MATCH_PLAYERS - humans.length));
+    for (let i = 0; i < botCount; i++) {
       const spot = spawns[spawnIndex++ % spawns.length];
-      const bot = makePlayer(randomWizardName(), randomLook(), true, spot.x, spot.z);
+      const bot = makePlayer(randomWizardName(), randomLook(), true, spot.x, spot.z, state.rules.hp);
       bot.ai = {
         think: 0.35 + Math.random() * 0.5,
         goal: null,
@@ -660,7 +695,8 @@ function createRoom(options = {}) {
     broadcastLobby();
   }
 
-  function makePlayer(name, look, bot, x, z) {
+  function makePlayer(name, look, bot, x, z, maxHp = MAX_HP) {
+    const life = Number.isFinite(maxHp) && maxHp > 0 ? maxHp : MAX_HP;
     return {
       id: state.nextEntityId++,
       name,
@@ -676,7 +712,8 @@ function createRoom(options = {}) {
       yaw: Math.random() * Math.PI * 2,
       aimX: x,
       aimZ: z + 10,
-      hp: MAX_HP,
+      hp: life,
+      maxHp: life,
       shield: 0,
       mana: MAX_MANA,
       stamina: MAX_STAMINA,
@@ -749,14 +786,15 @@ function createRoom(options = {}) {
         break;
       }
     }
+    const phases = state.stormPhases || STORM_PHASES;
     const storm = {
       cx,
       cz,
       r: 1750 * ((world.size || 2400) / 2400),
       phase: 0,
       mode: 'wait',
-      timer: STORM_PHASES[0].wait,
-      dps: STORM_PHASES[0].dps,
+      timer: phases[0].wait,
+      dps: phases[0].dps,
       next: null,
       from: null,
     };
@@ -765,7 +803,8 @@ function createRoom(options = {}) {
   }
 
   function planNextStorm(storm) {
-    const phase = STORM_PHASES[Math.min(storm.phase, STORM_PHASES.length - 1)];
+    const phases = state.stormPhases || STORM_PHASES;
+    const phase = phases[Math.min(storm.phase, phases.length - 1)];
     // Los radios de las fases están pensados para 2400 m: se escalan al mapa.
     const scale = (state.world.size || 2400) / 2400;
     const targetR = phase.radius * scale;
@@ -791,7 +830,7 @@ function createRoom(options = {}) {
       mode: s.mode,
       timer: r1(Math.max(0, s.timer)),
       dps: s.dps,
-      total: STORM_PHASES.length,
+      total: (state.stormPhases || STORM_PHASES).length,
       next: s.next ? { x: r1(s.next.x), z: r1(s.next.z), r: r1(s.next.r) } : null,
     };
   }
@@ -894,7 +933,7 @@ function createRoom(options = {}) {
   function applyPickup(p, pickup) {
     if (pickup.kind === 'heal') {
       const bonus = hasElement(p, 'ice') ? 6 : 0;
-      p.hp = Math.min(MAX_HP, p.hp + 28 + bonus);
+      p.hp = Math.min(p.maxHp, p.hp + 28 + bonus);
       state.fx.push({ k: 'heal', x: pickup.x, z: pickup.z, i: p.id });
       return;
     }
@@ -913,7 +952,7 @@ function createRoom(options = {}) {
       p.shield = Math.min(70, p.shield + 15);
     }
     if (hasElement(p, 'nature')) {
-      p.hp = Math.min(MAX_HP, p.hp + 5);
+      p.hp = Math.min(p.maxHp, p.hp + 5);
     }
     state.fx.push({
       k: 'pickup',
@@ -1708,7 +1747,7 @@ function createRoom(options = {}) {
       p.comboCd = Math.max(0, p.comboCd - dt);
       if (!p.alive) continue;
       p.mana = Math.min(MAX_MANA, p.mana + 9 * dt * adminTune(p).manaRegen);
-      if (hasElement(p, 'water') && p.hp < MAX_HP) p.hp = Math.min(MAX_HP, p.hp + 1 * dt);
+      if (hasElement(p, 'water') && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + 1 * dt);
       const wantsSprint = p.input.sprint && !p.swimming && (Math.abs(p.input.x) + Math.abs(p.input.z) > 0.1) && p.stamina > 2;
       if (wantsSprint) p.stamina = Math.max(0, p.stamina - 22 * dt);
       else p.stamina = Math.min(MAX_STAMINA, p.stamina + 16 * dt);
@@ -1813,7 +1852,7 @@ function createRoom(options = {}) {
     collectPickups();
     updateStorm(dt);
 
-    if (state.matchTime > 420 && state.phase === 'match') {
+    if (state.matchTime > MATCH_MAX_TIME && state.phase === 'match') {
       const best = [...state.players].filter((p) => p.alive).sort((a, b) => b.kills - a.kills || b.hp - a.hp)[0];
       finishMatch(best || null);
     }
@@ -1828,7 +1867,8 @@ function createRoom(options = {}) {
   function updateStorm(dt) {
     const storm = state.storm;
     if (!storm) return;
-    const phase = STORM_PHASES[Math.min(storm.phase, STORM_PHASES.length - 1)];
+    const phases = state.stormPhases || STORM_PHASES;
+    const phase = phases[Math.min(storm.phase, phases.length - 1)];
     storm.dps = phase.dps;
 
     if (storm.mode === 'wait') {
@@ -1851,9 +1891,9 @@ function createRoom(options = {}) {
       storm.r = from.r + (target.r - from.r) * k;
       if (storm.timer <= 0) {
         storm.phase += 1;
-        if (storm.phase < STORM_PHASES.length) {
+        if (storm.phase < phases.length) {
           storm.mode = 'wait';
-          storm.timer = STORM_PHASES[storm.phase].wait;
+          storm.timer = phases[storm.phase].wait;
           storm.next = planNextStorm(storm);
         } else {
           storm.mode = 'final';
@@ -2306,6 +2346,7 @@ function createRoom(options = {}) {
         z: r1(p.z),
         yaw: r2(p.yaw),
         hp: Math.max(0, Math.round(p.hp)),
+        mh: Math.round(p.maxHp || MAX_HP),
         sh: Math.round(p.shield),
         al: p.alive ? 1 : 0,
         k: p.kills,

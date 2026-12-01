@@ -112,10 +112,10 @@ export class GameView {
   applyEffectBudget() {
     if (!this.effects) return;
     const preset = this.quality === 'low'
-      ? { particles: 360, puffs: 36, decals: 10 }
+      ? { particles: 420, puffs: 40, decals: 10 }
       : this.quality === 'high'
-        ? { particles: 1100, puffs: 90, decals: 24 }
-        : { particles: 760, puffs: 70, decals: 18 };
+        ? { particles: 1500, puffs: 96, decals: 26 }
+        : { particles: 980, puffs: 76, decals: 20 };
     const custom = (key, fallback) => {
       const value = this.adminValue(key, 0);
       return value > 0 ? value : fallback;
@@ -126,6 +126,8 @@ export class GameView {
       decals: custom('magic.decals', preset.decals),
       lightPower: this.adminValue('magic.lightPower', 1),
     });
+    // Mantiene el tamaño físico de las partículas al cambiar de resolución.
+    this.effects.particles.setPixelRatio(this.basePixelRatio * this.renderScale);
   }
 
   // Calidad adaptativa opcional: cada dos segundos se mide el ritmo real y se
@@ -309,7 +311,8 @@ export class GameView {
         jumpY: 0,
         targetJumpY: 0,
         prevJumpY: 0,
-        hp: 100,
+        hp: info.mh || 100,
+        maxHp: info.mh || 100,
         shield: 0,
         alive: true,
         kills: 0,
@@ -416,6 +419,7 @@ export class GameView {
       state.targetYaw = p.yaw;
       state.targetJumpY = Number.isFinite(p.j) ? p.j : 0;
       state.hp = p.hp;
+      state.maxHp = p.mh || state.maxHp;
       state.shield = p.sh;
       state.kills = p.k;
       state.slots = p.sl;

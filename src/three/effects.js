@@ -106,18 +106,22 @@ class ParticlePool {
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      uniforms: {},
+      // Las partículas se dibujan con un halo suave y un núcleo brillante en
+      // vez de un disco plano: de cerca no se ve el corte del círculo y el
+      // color no se apaga contra el fondo.
+      uniforms: { uPixelRatio: { value: 1 } },
       vertexShader: /* glsl */ `
         attribute float aSize;
         attribute float aAlpha;
         attribute vec3 aColor;
+        uniform float uPixelRatio;
         varying vec3 vColor;
         varying float vAlpha;
         void main() {
           vColor = aColor;
           vAlpha = aAlpha;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = aSize * (330.0 / max(1.0, -mv.z));
+          gl_PointSize = aSize * uPixelRatio * (330.0 / max(1.0, -mv.z));
           gl_Position = projectionMatrix * mv;
         }
       `,
@@ -125,10 +129,17 @@ class ParticlePool {
         varying vec3 vColor;
         varying float vAlpha;
         void main() {
-          float d = length(gl_PointCoord - vec2(0.5));
-          if (d > 0.5) discard;
-          float falloff = smoothstep(0.5, 0.0, d);
-          gl_FragColor = vec4(vColor, vAlpha * falloff);
+          vec2 uv = gl_PointCoord * 2.0 - 1.0;
+          float d = length(uv);
+          if (d > 1.0) discard;
+          float halo = exp(-d * d * 4.0) * smoothstep(1.0, 0.45, d);
+          float core = pow(max(0.0, 1.0 - d), 3.0);
+          float alpha = vAlpha * clamp(halo * 0.6 + core * 0.85, 0.0, 1.0);
+          // Un pelín de ruido rompe el escalonado de color de los degradados
+          // aditivos sobre cielos y niebla.
+          alpha += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+          vec3 color = mix(vColor, vec3(1.0), core * 0.5);
+          gl_FragColor = vec4(color, max(0.0, alpha));
         }
       `,
     });
@@ -136,6 +147,13 @@ class ParticlePool {
     this.points.frustumCulled = false;
     this.geometry = geometry;
     scene.add(this.points);
+  }
+
+  // El tamaño de un punto está en píxeles reales de la pantalla: en monitores
+  // con escalado (125 %, 150 %) el mismo efecto se veía más pequeño y
+  // borroso. Se corrige con la densidad de píxeles del lienzo.
+  setPixelRatio(ratio) {
+    this.material.uniforms.uPixelRatio.value = Math.min(2, Math.max(1, ratio || 1));
   }
 
   emit(x, y, z, color, options = {}) {
@@ -338,12 +356,13 @@ function flameMaterial() {
 let swirlTextureCache = null;
 function swirlTexture() {
   if (swirlTextureCache) return swirlTextureCache;
-  const size = 256;
+  const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   ctx.translate(size / 2, size / 2);
+  ctx.scale(2, 2);
   ctx.lineCap = 'round';
   for (let arm = 0; arm < 6; arm++) {
     ctx.beginPath();
@@ -369,14 +388,15 @@ function swirlTexture() {
 let softDiscCache = null;
 function softDiscTexture() {
   if (softDiscCache) return softDiscCache;
-  const size = 128;
+  const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   gradient.addColorStop(0, 'rgba(255,255,255,0.95)');
-  gradient.addColorStop(0.5, 'rgba(255,255,255,0.5)');
+  gradient.addColorStop(0.35, 'rgba(255,255,255,0.62)');
+  gradient.addColorStop(0.7, 'rgba(255,255,255,0.16)');
   gradient.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, size, size);
@@ -458,7 +478,7 @@ export class EffectsView {
     this.world = world;
     this.group = new THREE.Group();
     scene.add(this.group);
-    this.particles = new ParticlePool(scene, 760, 1400);
+    this.particles = new ParticlePool(scene, 900, 2000);
     this.rings = [];
     this.flashes = [];
     this.projectiles = new Map();

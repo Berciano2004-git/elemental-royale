@@ -158,19 +158,23 @@ Cada conexión crea un objeto `client`:
 ```
 
 `joined` separa “conectado” de “dentro de la sala”. La sala admite como máximo `MATCH_PLAYERS`
-(10) clientes humanos; los huecos se rellenan con bots. El primero en entrar es el **anfitrión**
-y puede forzar el inicio (`start`).
+(10) clientes humanos; los huecos se rellenan con bots **hasta el número que fije la sala**
+(0–9, `rules.bots`). El primero en entrar es el **anfitrión** y fija las reglas (`rules`): bots,
+vida inicial (50–200) y ritmo de tormenta (`tranquila`, `normal`, `rapida`). Cualquiera puede
+forzar el inicio (`start`).
 
 ### 4.2 Máquina de estados
 
 ```
 lobby ──(cuenta atrás 15 s o start de cualquier mago)──▶ match
-match ──(queda un vivo, o 420 s)───────────────────────▶ ending (9 s)
+match ──(queda un vivo, o 540 s)───────────────────────▶ ending (9 s)
 ending ──(fin del temporizador o todos se van)─────────▶ lobby
 ```
 
-- En `lobby` se difunde `lobby` cada segundo con jugadores, cuenta atrás, anfitrión, capacidad y
-  código de sala. El `start` no exige ser anfitrión: basta con estar en la sala.
+- En `lobby` se difunde `lobby` cada segundo con jugadores, cuenta atrás, anfitrión, capacidad,
+  reglas y código de sala. El `start` no exige ser anfitrión: basta con estar en la sala.
+- Las reglas viven en la sala (`rules`) y se congelan en `startMatch()`: la vida de cada mago
+  (`maxHp`) y las fases de tormenta escaladas (`state.stormPhases`) no cambian a mitad de ronda.
 - `startMatch()` genera semilla, mundo, jugadores (humanos y bots), tormenta y botín, y envía a
   cada humano un `start` con la lista inicial y los cristales.
 - En `match` corre `simulate(dt)` a 30 Hz.

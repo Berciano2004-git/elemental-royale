@@ -11,9 +11,12 @@ export const HALF_WORLD = WORLD_SIZE / 2;
 export const MAX_HP = 100;
 export const MAX_MANA = 100;
 export const MAX_STAMINA = 100;
-export const PLAYER_SPEED = 94;
+export const PLAYER_SPEED = 88;
 export const PLAYER_RADIUS = 2.1;
 export const MATCH_PLAYERS = 10;
+// Tope de duración de una partida. Con el ritmo de tormenta por defecto la
+// final llega antes; el tope solo evita rondas eternas si nadie se encuentra.
+export const MATCH_MAX_TIME = 540;
 
 // Nado: se activa cuando el cuerpo queda por debajo de la superficie. La
 // velocidad baja y no se puede correr ni saltar, así que cruzar un lago es una
@@ -25,14 +28,62 @@ export const TICK_RATE = 30;
 export const SNAPSHOT_RATE = 20;
 export const LOBBY_TIME = 15;
 
+// Ritmo por defecto, ya pausado: la tormenta da tiempo a explorar y a pelear
+// sin que la partida se resuelva en el primer minuto. El ritmo se puede ajustar
+// por sala (ver ROOM_STORM_PACES).
 export const STORM_PHASES = [
-  { wait: 45, shrink: 30, radius: 1000, dps: 3 },
-  { wait: 30, shrink: 24, radius: 720, dps: 5 },
-  { wait: 24, shrink: 20, radius: 470, dps: 8 },
-  { wait: 20, shrink: 16, radius: 290, dps: 12 },
-  { wait: 16, shrink: 13, radius: 150, dps: 16 },
-  { wait: 12, shrink: 9, radius: 60, dps: 24 },
+  { wait: 60, shrink: 38, radius: 1000, dps: 3 },
+  { wait: 40, shrink: 32, radius: 720, dps: 5 },
+  { wait: 32, shrink: 26, radius: 470, dps: 8 },
+  { wait: 27, shrink: 21, radius: 290, dps: 12 },
+  { wait: 21, shrink: 17, radius: 150, dps: 16 },
+  { wait: 16, shrink: 12, radius: 60, dps: 24 },
 ];
+
+// ------------------------------------------------------------------ reglas de sala
+
+// Se fijan al crear la sala y las aplica el servidor: cuántos magos IA rellenan
+// las plazas libres, con cuánta vida se empieza y a qué ritmo se cierra la
+// tormenta. Con 0 bots, una sala de dos amigos es un duelo sin relleno.
+export const ROOM_BOTS_MIN = 0;
+export const ROOM_BOTS_MAX = 9;
+export const ROOM_HP_OPTIONS = [50, 75, 100, 150, 200];
+export const ROOM_STORM_PACES = {
+  tranquila: { name: 'Tranquila', time: 1.6, dps: 0.7 },
+  normal: { name: 'Normal', time: 1, dps: 1 },
+  rapida: { name: 'Rápida', time: 0.7, dps: 1.2 },
+};
+export const DEFAULT_ROOM_RULES = { bots: 9, hp: 100, storm: 'normal' };
+
+// `base` son las reglas vigentes: un campo inválido o ausente no las resetea,
+// simplemente se ignora. Así un cliente viejo o malicioso no puede tumbar la
+// configuración de la sala enviando basura en un solo campo.
+export function sanitizeRoomRules(raw, base = DEFAULT_ROOM_RULES) {
+  const out = { ...DEFAULT_ROOM_RULES, ...(base || {}) };
+  if (!raw || typeof raw !== 'object') return out;
+  const bots = Math.round(Number(raw.bots));
+  if (Number.isFinite(bots)) out.bots = Math.max(ROOM_BOTS_MIN, Math.min(ROOM_BOTS_MAX, bots));
+  const hp = Number(raw.hp);
+  if (ROOM_HP_OPTIONS.includes(hp)) out.hp = hp;
+  if (ROOM_STORM_PACES[raw.storm]) out.storm = raw.storm;
+  return out;
+}
+
+export function stormPaceName(pace) {
+  return (ROOM_STORM_PACES[pace] || ROOM_STORM_PACES.normal).name;
+}
+
+// Fases escaladas al ritmo elegido. Los radios no cambian: solo el tiempo que
+// tarda cada cierre y el daño de la tormenta.
+export function stormPhasesFor(pace) {
+  const preset = ROOM_STORM_PACES[pace] || ROOM_STORM_PACES.normal;
+  return STORM_PHASES.map((phase) => ({
+    ...phase,
+    wait: Math.round(phase.wait * preset.time),
+    shrink: Math.round(phase.shrink * preset.time),
+    dps: Math.round(phase.dps * preset.dps * 10) / 10,
+  }));
+}
 
 export const ABILITY_COUNT = 4;
 

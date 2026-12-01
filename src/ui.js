@@ -2,6 +2,7 @@
 
 import {
   COMBOS,
+  DEFAULT_ROOM_RULES,
   ELEMENTS,
   HAT_COLORS,
   HATS,
@@ -9,6 +10,10 @@ import {
   MAGIC_COLORS,
   RARITIES,
   ROBE_COLORS,
+  ROOM_BOTS_MAX,
+  ROOM_BOTS_MIN,
+  ROOM_HP_OPTIONS,
+  ROOM_STORM_PACES,
   SKIN_COLORS,
   STAFF_COLORS,
   STAVES,
@@ -16,6 +21,7 @@ import {
   defaultLook,
   elementCss,
   randomLook,
+  sanitizeRoomRules,
 } from '../shared/constants.js';
 
 const $ = (id) => document.getElementById(id);
@@ -30,6 +36,7 @@ const STORAGE = {
   look: 'elementalRoyale.look',
   settings: 'elementalRoyale.settings',
   room: 'elementalRoyale.room',
+  rules: 'elementalRoyale.rules',
 };
 
 function loadJSON(key, fallback) {
@@ -102,6 +109,9 @@ let name = (() => {
   }
 })();
 let settings = loadJSON(STORAGE.settings, { volume: 0.65, muted: false, quality: 'medium' });
+// Reglas que se proponen al crear la sala. El servidor las valida y las adopta
+// solo para la primera persona que entra; el resto se suma a ellas.
+let roomRules = sanitizeRoomRules(loadJSON(STORAGE.rules, DEFAULT_ROOM_RULES));
 
 function saveLook() {
   storeJSON(STORAGE.look, look);
@@ -343,6 +353,67 @@ function cycleStaff(direction) {
   commitLook();
 }
 
+// ------------------------------------------------------------------ reglas
+
+function isHost() {
+  return !!lobbyData && selfClientId === lobbyData.hostId;
+}
+
+function syncRuleLabels() {
+  $('rule-bots-value').textContent = String(roomRules.bots);
+}
+
+// Los controles solo se pueden tocar en el lobby y solo si eres el anfitrión:
+// las reglas se fijan al crear la sala y se aplican a todos.
+function syncRuleControls() {
+  const host = isHost();
+  const locked = !host || !!lobbyData?.inProgress;
+  for (const id of ['rule-bots', 'rule-hp', 'rule-storm']) $(id).disabled = locked;
+  const state = $('rules-state');
+  state.textContent = lobbyData?.inProgress
+    ? 'Fijadas para esta partida'
+    : locked
+      ? 'Las decide el anfitrión'
+      : 'Tú decides: valen para todos';
+  state.classList.toggle('mine', !locked);
+}
+
+function applyRoomRules(next) {
+  roomRules = sanitizeRoomRules(next);
+  storeJSON(STORAGE.rules, roomRules);
+  syncRuleLabels();
+}
+
+function buildRoomRules() {
+  const hp = $('rule-hp');
+  hp.innerHTML = '';
+  for (const value of ROOM_HP_OPTIONS) {
+    const option = document.createElement('option');
+    option.value = String(value);
+    option.textContent = `${value} de vida`;
+    hp.appendChild(option);
+  }
+  const storm = $('rule-storm');
+  storm.innerHTML = '';
+  for (const [key, pace] of Object.entries(ROOM_STORM_PACES)) {
+    const option = document.createElement('option');
+    option.value = key;
+    option.textContent = pace.name;
+    storm.appendChild(option);
+  }
+  const bots = $('rule-bots');
+  bots.min = String(ROOM_BOTS_MIN);
+  bots.max = String(ROOM_BOTS_MAX);
+
+  const commit = () => {
+    applyRoomRules({ bots: bots.value, hp: hp.value, storm: storm.value });
+    callbacks.onRules?.(roomRules);
+  };
+  bots.addEventListener('input', commit);
+  hp.addEventListener('change', commit);
+  storm.addEventListener('change', commit);
+}
+
 // ------------------------------------------------------------------ lobby
 
 function avatarStyle(player) {
@@ -357,6 +428,15 @@ function showLobby(data, clientId) {
   const players = data.players || [];
   $('lobby-count').textContent = `${players.length} / ${data.capacity || 10}`;
   $('lobby-bots').textContent = data.bots ?? Math.max(0, (data.capacity || 10) - players.length);
+  if (data.rules) {
+    roomRules = sanitizeRoomRules(data.rules);
+    // No se pisan los controles mientras el anfitrión los está moviendo.
+    if (document.activeElement !== $('rule-bots')) $('rule-bots').value = String(roomRules.bots);
+    if (document.activeElement !== $('rule-hp')) $('rule-hp').value = String(roomRules.hp);
+    if (document.activeElement !== $('rule-storm')) $('rule-storm').value = roomRules.storm;
+    syncRuleLabels();
+  }
+  syncRuleControls();
   $('lobby-countdown').textContent = data.inProgress ? '…' : String(data.countdown ?? 0);
   $('lobby-title').textContent = data.inProgress ? 'Partida en curso' : 'Reuniendo magos…';
   const list = $('lobby-player-list');
@@ -592,9 +672,14 @@ export const ui = {
     buildDots('hat-dots', HATS, 'hat');
     buildDots('staff-dots', STAVES, 'staff');
     buildCollection();
+    buildRoomRules();
     syncSettings();
     syncNameInputs();
     syncCustomizer();
+    syncRuleLabels();
+    $('rule-hp').value = String(roomRules.hp);
+    $('rule-storm').value = roomRules.storm;
+    $('rule-bots').value = String(roomRules.bots);
 
     $('btn-play').addEventListener('click', () => {
       callbacks.uiClick?.();
@@ -703,6 +788,7 @@ export const ui = {
   showReconnect,
   hideReconnect,
   getRoom: () => normalizeRoom($('input-room').value),
+  getRules: () => ({ ...roomRules }),
   showEnd,
   showPause,
   hidePause,
