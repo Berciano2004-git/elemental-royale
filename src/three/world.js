@@ -293,31 +293,44 @@ export class WorldView {
         uTime: { value: 0 },
         uDeep: { value: new THREE.Color(0x1b4f66) },
         uShallow: { value: new THREE.Color(0x53c7d6) },
+        uFog: { value: new THREE.Color(0xcfe7f2) },
+        uFogNear: { value: 650 },
+        uFogFar: { value: 1850 },
       },
       vertexShader: /* glsl */ `
         uniform float uTime;
         varying float vWave;
         varying vec2 vUv;
+        varying vec3 vWorld;
         void main() {
           vec3 p = position;
           float w = sin(p.x * 0.055 + uTime * 1.1) * 0.24 + sin(p.z * 0.043 - uTime * 0.8) * 0.19;
           p.y += w;
           vWave = w;
           vUv = uv;
+          vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
         }
       `,
+      // La niebla se aplica a mano: el agua no la hereda y sin ella el mar corta
+      // el horizonte con una banda de rayas.
       fragmentShader: /* glsl */ `
         uniform vec3 uDeep;
         uniform vec3 uShallow;
+        uniform vec3 uFog;
+        uniform float uFogNear;
+        uniform float uFogFar;
         varying float vWave;
         varying vec2 vUv;
+        varying vec3 vWorld;
         void main() {
           float t = smoothstep(-0.3, 0.32, vWave);
           vec3 color = mix(uDeep, uShallow, t);
           float sparkle = smoothstep(0.22, 0.38, vWave) * 0.35;
           color += sparkle;
-          gl_FragColor = vec4(color, 0.84);
+          float fog = smoothstep(uFogNear, uFogFar, distance(vWorld, cameraPosition));
+          color = mix(color, uFog, fog);
+          gl_FragColor = vec4(color, mix(0.84, 0.97, fog));
         }
       `,
     });
@@ -435,19 +448,29 @@ export class WorldView {
       uniforms: { uTime: { value: 0 } },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
+        varying vec3 vWorld;
         void main() {
           vUv = uv;
+          vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
+      // Antes el muro tenía 46 bandas y no se apagaba con la distancia: de lejos
+      // rayaba el horizonte y de cerca tapaba la pantalla. Ahora se ve solo a
+      // media distancia, con bandas anchas y suaves, y desaparece cuando el
+      // mago está pegado a él (la viñeta y el HUD ya avisan del peligro).
       fragmentShader: /* glsl */ `
         uniform float uTime;
         varying vec2 vUv;
+        varying vec3 vWorld;
         void main() {
-          float band = sin(vUv.y * 46.0 + uTime * 1.6 + sin(vUv.x * 40.0) * 2.0) * 0.5 + 0.5;
-          float edge = smoothstep(0.0, 0.14, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
-          vec3 color = mix(vec3(0.33, 0.14, 0.62), vec3(0.72, 0.52, 1.0), band);
-          gl_FragColor = vec4(color, (0.12 + band * 0.2) * edge);
+          float band = sin(vUv.y * 9.0 - uTime * 0.9 + sin(vUv.x * 11.0 + uTime * 0.4) * 1.5) * 0.5 + 0.5;
+          float edge = smoothstep(0.0, 0.16, vUv.y) * smoothstep(1.0, 0.74, vUv.y);
+          float dist = distance(vWorld, cameraPosition);
+          float near = smoothstep(10.0, 40.0, dist);
+          float far = 1.0 - smoothstep(420.0, 900.0, dist);
+          vec3 color = mix(vec3(0.32, 0.14, 0.6), vec3(0.7, 0.5, 1.0), band);
+          gl_FragColor = vec4(color, (0.05 + band * 0.14) * edge * near * far);
         }
       `,
     });
@@ -498,6 +521,15 @@ export class WorldView {
     this.stormTarget.next = storm.next;
   }
 
+  // La niebla del juego crece con el mapa; el agua es un ShaderMaterial y no la
+  // hereda, así que se le pasa a mano para que el mar se funda con el horizonte.
+  setFog(fog) {
+    if (!fog || !this.waterMaterial) return;
+    this.waterMaterial.uniforms.uFog.value.copy(fog.color);
+    this.waterMaterial.uniforms.uFogNear.value = fog.near;
+    this.waterMaterial.uniforms.uFogFar.value = fog.far;
+  }
+
   buildMinimap() {
     const size = 150;
     const canvas = document.createElement('canvas');
@@ -528,6 +560,10 @@ export class WorldView {
   update(dt, time, camera = null) {
     if (this.waterMaterial) this.waterMaterial.uniforms.uTime.value = time;
     if (this.stormMaterial) this.stormMaterial.uniforms.uTime.value = time;
+    // La cúpula sigue a la cámara: si se queda centrada en el mapa, al caminar
+    // hacia el borde su cara lejana cae fuera del plano lejano y aparece un
+    // agujero negro en el cielo.
+    if (camera && this.sky) this.sky.position.copy(camera.position);
     if (this.pickups) this.pickups.update(time, camera);
     const t = Math.min(1, dt * 3.2);
     this.storm.cx += (this.stormTarget.cx - this.storm.cx) * t;

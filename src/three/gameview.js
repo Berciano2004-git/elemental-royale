@@ -258,6 +258,7 @@ export class GameView {
     // La construcción es síncrona para que la partida no se quede colgada
     // si la pestaña está en segundo plano (los temporizadores se pausan).
     this.world = new WorldView(this.worldData, this.quality);
+    this.world.setFog(this.scene.fog);
     this.world.setProps(this.worldData.props, this.worldData.landmarks);
     this.world.setStorm(data.storm);
     this.world.attach(this.scene);
