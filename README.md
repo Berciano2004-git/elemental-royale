@@ -399,6 +399,10 @@ Las reglas se proponen al entrar, las adopta la sala al crearse y solo el anfitr
 cambiarlas mientras se está en el lobby (`rules`). Al empezar una partida quedan congeladas, y
 el servidor valida cada valor: fuera de rango o desconocido se ignora, no se aplica.
 
+La **sala pública** se reparte sola: MAIN acoge a diez magos y, cuando se llena, quien llega
+después entra en MAIN2, MAIN3… sin escribir ningún código. Un enlace compartido sirve para
+mucha gente a la vez; los grupos que quieran jugar juntos usan un código propio.
+
 ### Protocolo (resumen)
 
 - Cliente → servidor: `join` (con `room`, `token` de sesión y `rules`), `look`, `rules`, `start`,

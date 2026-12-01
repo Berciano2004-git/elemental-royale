@@ -470,7 +470,11 @@ function showLobby(data, clientId) {
     empty.textContent = 'Conectando con la sala…';
     list.appendChild(empty);
   }
-  const room = normalizeRoom(data.room) === 'MAIN' ? '' : normalizeRoom(data.room);
+  // La sala pública puede repartirse en MAIN, MAIN2, MAIN3…: todas se muestran
+  // como públicas, sin código que copiar.
+  const normalized = normalizeRoom(data.room);
+  const publicRoom = normalized === 'MAIN' || /^MAIN\d+$/.test(normalized);
+  const room = publicRoom ? '' : normalized;
   $('lobby-code').textContent = room || 'PÚBLICA';
   // Cualquiera de la sala puede arrancar: si el grupo ya está listo, nadie
   // tiene que esperar a que el anfitrión se decida.

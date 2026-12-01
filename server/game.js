@@ -352,7 +352,7 @@ function createRoom(options = {}) {
     if (roomFull()) {
       send(ws, {
         t: 'error',
-        msg: `La sala ${code} está llena (10 magos). Prueba otro código o espera a la próxima ronda.`,
+        msg: `La sala ${code} está llena (${MATCH_PLAYERS} magos). Prueba otro código o espera a la próxima ronda.`,
       });
       return null;
     }
@@ -2432,6 +2432,11 @@ function createRoom(options = {}) {
     get size() {
       return joinedClients().length + parked.size;
     },
+    // Plazas libres para humanos. La sala pública las usa para abrir otra
+    // cuando la anterior se llena.
+    get openSlots() {
+      return Math.max(0, MATCH_PLAYERS - joinedClients().length - parked.size);
+    },
     get idle() {
       return idleFor;
     },
@@ -2463,15 +2468,35 @@ export function createGame(wss, options = {}) {
   // Conexiones abiertas por dirección; se descuentan al cerrar.
   const connectionsByIp = new Map();
 
-  function roomFor(rawCode) {
-    const code = normalizeRoomCode(rawCode);
-    const existing = rooms.get(code);
-    if (existing) return existing;
+  function spawnRoom(code) {
     // El tope de salas evita que códigos al azar llenen la memoria del proceso.
     if (rooms.size >= limits.maxRooms) return null;
     const room = createRoom({ ...roomOptions, code });
     rooms.set(code, room);
     return room;
+  }
+
+  // Reparto de la sala pública: MAIN acoge a diez magos y, cuando se llena, el
+  // siguiente que llega entra en MAIN2, MAIN3… sin escribir ningún código. Así
+  // un enlace compartido sirve para mucha gente sin que nadie vea «sala llena».
+  function roomFor(rawCode) {
+    const code = normalizeRoomCode(rawCode);
+    if (code === 'MAIN') {
+      const first = rooms.get('MAIN');
+      if (first && first.openSlots > 0) return first;
+      for (const [key, room] of rooms) {
+        if (/^MAIN\d+$/.test(key) && room.openSlots > 0) return room;
+      }
+      if (!first) return spawnRoom('MAIN');
+      for (let i = 2; i <= limits.maxRooms; i++) {
+        const key = `MAIN${i}`;
+        if (!rooms.has(key)) return spawnRoom(key);
+      }
+      return null;
+    }
+    const existing = rooms.get(code);
+    if (existing) return existing;
+    return spawnRoom(code);
   }
 
   wss.on('connection', (ws, req) => {
