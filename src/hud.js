@@ -63,6 +63,7 @@ export class HUD {
     this.toasts = $('toasts');
     this.spectate = $('spectate-banner');
     this.aimCursor = $('aim-cursor');
+    this.hitmarker = $('hitmarker');
     this.damageFlash = $('damage-flash');
     this.stormOverlay = $('storm-overlay');
     this.nameplateLayer = $('nameplates');
@@ -380,12 +381,28 @@ export class HUD {
   setAim(x, y, color, visible) {
     this.aimCursor.classList.toggle('hidden', !visible);
     if (!visible) return;
+    this.aimPoint = { x, y };
     this.aimCursor.style.transform = `translate(${x}px, ${y}px)`;
     if (color && color !== this.aimColor) {
       this.aimColor = color;
       this.aimCursor.style.setProperty('--aim-color', color);
       this.aimCursor.style.setProperty('--aim-glow', rgba(color, 0.45));
     }
+  }
+
+  // Marcador de impacto: cuatro ticks y un golpe de escala en el punto de mira
+  // cuando el daño que acaba de saltar es del jugador.
+  hitmark() {
+    const el = this.hitmarker;
+    if (!el) return;
+    const x = this.aimPoint ? this.aimPoint.x : window.innerWidth / 2;
+    const y = this.aimPoint ? this.aimPoint.y : window.innerHeight / 2;
+    el.style.transform = `translate(${x}px, ${y}px)`;
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+    clearTimeout(this.hitmarkTimer);
+    this.hitmarkTimer = setTimeout(() => el.classList.remove('show'), 190);
   }
 
   flashDamage() {

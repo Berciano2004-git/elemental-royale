@@ -831,6 +831,9 @@ function castActive(ability) {
   });
   const state = gameView.states.get(selfId);
   state?.model.flashCast();
+  // En primera persona el báculo retrocede con el lanzamiento: se dispara aquí
+  // para que el gesto se vea al instante y no al volver la confirmación.
+  gameView.kickCast(0.9);
   audio.cast(power.e);
 }
 
@@ -941,6 +944,8 @@ function processFx(fxList) {
         break;
       case 'hit':
         if (closeToSelf(fx.x, fx.z, 420)) audio.hit();
+        // Marcador de impacto: si el daño es tuyo, la mira avisa.
+        if (fx.o && fx.o === selfId) hud.hitmark();
         break;
       case 'death':
         hud.pushFeed(fx.name, fx.by, fx.cause);

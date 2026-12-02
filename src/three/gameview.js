@@ -15,6 +15,7 @@ import { cargarMapa } from './mapas.js';
 import { WorldView } from './world.js';
 import { EffectsView } from './effects.js';
 import { createWizard } from './wizard.js';
+import { Viewmodel } from './viewmodel.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -82,6 +83,8 @@ export class GameView {
     this.fpYaw = 0;
     this.fpPitch = -0.05;
     this.fpBob = 0;
+    this.fpTurn = 0;
+    this.viewmodel = null;
     // Cámara elevada: órbita alrededor del mago. `camYaw` es el rumbo desde
     // el que se coloca la cámara (0 = al sur, mirando al norte) y `camPitch`
     // su elevación. No se desplaza con el cursor: el encuadre queda fijo en
@@ -325,6 +328,11 @@ export class GameView {
         swimBlend: 0,
       });
     }
+
+    // Modelo en primera persona: brazos y báculo colgados de la cámara.
+    if (!this.viewmodel) this.viewmodel = new Viewmodel(this.renderer);
+    const selfLookInfo = (data.players || []).find((p) => p.id === data.you);
+    this.viewmodel.setLook(selfLookInfo?.look || this.states.get(data.you)?.look || null);
 
     this.buildAimMarker();
     this.buildSelfMarker();
@@ -763,6 +771,23 @@ export class GameView {
     // Cámara.
     this.updateCamera(dt);
 
+    // Vista en primera persona: el arma respira, camina y retrocede al lanzar.
+    if (this.viewmodel) {
+      const vmVisible = this.firstPerson && !!selfState?.alive && this.matchActive;
+      this.viewmodel.setVisible(vmVisible);
+      if (vmVisible) {
+        this.fpTurn *= Math.max(0, 1 - dt * 9);
+        this.viewmodel.update(dt, {
+          speed: Math.hypot(this.mvX, this.mvZ),
+          sprinting: this.input.sprint,
+          swimming: this.swimming,
+          turn: this.fpTurn,
+        });
+        const element = selfState?.element;
+        this.viewmodel.setMagic(element ? ELEMENTS[element].color : selfState?.look?.magic || '#63e6ff');
+      }
+    }
+
     // Anillo bajo el propio mago.
     if (this.selfMarker && selfState) {
       // Nadando el anillo sube a la superficie: si se quedara en el fondo
@@ -911,6 +936,12 @@ export class GameView {
     if (next === this.firstPerson) return this.firstPerson;
     this.firstPerson = next;
     if (next) this.skipCine();
+    if (next && this.viewmodel) {
+      const self = this.states.get(this.selfId);
+      this.viewmodel.setLook(self?.look || null);
+      this.fpTurn = 0;
+      this.fpBob = 0;
+    }
     if (next) {
       // Se entra mirando hacia donde ya miraba la cámara elevada, sin dar un
       // salto de rumbo al cambiar de vista.
@@ -937,6 +968,9 @@ export class GameView {
     const sensitivity = 0.0021 * this.adminValue('camera.lookSpeed', 1);
     this.fpYaw -= dx * sensitivity;
     this.fpPitch = Math.max(-1.25, Math.min(1.1, this.fpPitch - dy * sensitivity));
+    // Se guarda el giro para inclinar el arma: sin esto la vista giraría y las
+    // manos seguirían rígidas, que es lo que hace que un FPS parezca de juguete.
+    this.fpTurn = Math.max(-1, Math.min(1, this.fpTurn + dx * 0.02));
   }
 
   updateCamera(dt, immediate = false) {
@@ -973,6 +1007,18 @@ export class GameView {
       this.cameraLook = focus.clone();
       this.camera.lookAt(focus);
       this.camera.updateMatrixWorld();
+      // Al correr el campo de visión se abre un poco: da velocidad sin acelerar
+      // al mago y es la pista que espera cualquiera que haya jugado un FPS.
+      if (!immediate) {
+        const baseFov = this.adminValue('camera.fov', 52) + 12;
+        const sprinting = this.input.sprint && this.selfMoving && !this.swimming;
+        const targetFov = baseFov + (sprinting ? 5.5 : 0);
+        const nextFov = this.camera.fov + (targetFov - this.camera.fov) * Math.min(1, dt * 5);
+        if (Math.abs(nextFov - this.camera.fov) > 0.01) {
+          this.camera.fov = nextFov;
+          this.camera.updateProjectionMatrix();
+        }
+      }
       return;
     }
     if (selfState && !selfState.alive) {
@@ -1212,6 +1258,21 @@ export class GameView {
 
   render() {
     this.renderer.render(this.scene, this.camera);
+    // El arma se pinta encima con la profundidad limpia: nunca se mete en una
+    // pared ni en el terreno, y su cámara tiene su propio campo de visión.
+    if (this.firstPerson && this.viewmodel && this.viewmodel.rig.visible) {
+      const autoClear = this.renderer.autoClear;
+      this.renderer.autoClear = false;
+      this.renderer.clearDepth();
+      this.viewmodel.render(this.renderer);
+      this.renderer.autoClear = autoClear;
+    }
+  }
+
+  // Retroceso del arma al lanzar: se llama al mandar el hechizo, así el gesto
+  // se ve al instante en vez de esperar al servidor.
+  kickCast(strength = 1) {
+    if (this.viewmodel && this.firstPerson) this.viewmodel.kick(strength);
   }
 
   clearMatch() {

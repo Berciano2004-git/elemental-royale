@@ -1637,7 +1637,9 @@ function createRoom(options = {}) {
     target.lastDamageAt = state.matchTime;
     if (source && source !== target && source.kills !== undefined) target.lastDamager = source;
     if (!options.silent) {
-      state.fx.push({ k: 'hit', x: target.x, z: target.z, i: target.id });
+      // `o` identifica a quien hizo el daño: el cliente pinta el marcador de
+      // impacto solo cuando el golpe es suyo.
+      state.fx.push({ k: 'hit', x: target.x, z: target.z, i: target.id, o: source ? source.id : null });
     }
     if (target.hp <= 0) killPlayer(target, source, options.cause || 'hechizo');
   }
