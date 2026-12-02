@@ -1,4 +1,21 @@
 // Audio procedural: música ambiental y efectos de cada elemento.
+//
+// Los sonidos del mundo (casteos, impactos, recogidas y pasos de otros magos)
+// pasan por un panner estéreo y un volumen según la distancia a la cámara: un
+// hechizo a la espalda ya no suena igual que uno delante.
+
+// Nota y timbre del aviso de carga: cada elemento tiene su propio sonido
+// corto, así se reconoce de oído cuál ha vuelto a estar listo.
+const CHARGE_CUES = {
+  fire: { note: 392, type: 'sawtooth' },
+  water: { note: 349.23, type: 'sine' },
+  wind: { note: 440, type: 'triangle' },
+  earth: { note: 261.63, type: 'square' },
+  lightning: { note: 523.25, type: 'square' },
+  ice: { note: 659.25, type: 'sine' },
+  nature: { note: 329.63, type: 'triangle' },
+  dark: { note: 233.08, type: 'sawtooth' },
+};
 
 export class SoundEngine {
   constructor() {
@@ -15,6 +32,9 @@ export class SoundEngine {
     this.stormGain = null;
     this.stormSource = null;
     this.stepTimer = 0;
+    // Oído: la cámara. Su posición y su vector «derecha» en el plano sirven
+    // para colocar cada sonido del mundo.
+    this.ear = { x: 0, z: 0, rx: 1, rz: 0 };
   }
 
   ensure() {
@@ -82,6 +102,50 @@ export class SoundEngine {
   setMuted(muted) {
     this.muted = muted;
     if (this.master) this.master.gain.value = muted ? 0 : this.volume;
+  }
+
+  // El oído es la cámara: dónde está y hacia dónde mira. `rx`/`rz` son su
+  // vector derecha en el plano, así que el paneo sale del rumbo de la vista
+  // y no de los ejes del mundo.
+  setListener(x, z, rx, rz) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    this.ear.x = x;
+    this.ear.z = z;
+    if (Number.isFinite(rx) && Number.isFinite(rz)) {
+      this.ear.rx = rx;
+      this.ear.rz = rz;
+    }
+  }
+
+  // Paneo (–1 izquierda, 1 derecha) y volumen de una fuente del mundo. El
+  // volumen cae con la distancia y se apaga del todo en `far`; el paneo sale
+  // del lado en el que suena respecto a la vista.
+  place(x, z, far = 800) {
+    const dx = x - this.ear.x;
+    const dz = z - this.ear.z;
+    const dist = Math.hypot(dx, dz);
+    if (!Number.isFinite(dist) || dist >= far) return null;
+    const side = dist > 1 ? (dx * this.ear.rx + dz * this.ear.rz) / dist : 0;
+    return {
+      pan: Math.max(-1, Math.min(1, side * 0.8)),
+      gain: Math.max(0.02, Math.pow(Math.max(0, 1 - dist / far), 0.85)),
+    };
+  }
+
+  // Cadena de salida de un sonido del mundo. Devuelve `null` sin `at` (el
+  // sonido suena centrado, como los tuyos) y `false` si está fuera de
+  // alcance y ni siquiera se sintetiza.
+  bus(at, far = 800) {
+    if (!at) return { destination: null, gain: 1 };
+    const spot = this.place(at.x, at.z, far);
+    if (!spot) return false;
+    const panner = this.ctx.createStereoPanner();
+    panner.pan.value = spot.pan;
+    const gain = this.ctx.createGain();
+    gain.gain.value = spot.gain;
+    panner.connect(gain);
+    gain.connect(this.sfxGain);
+    return { destination: panner, gain: spot.gain };
   }
 
   setStormIntensity(value) {
@@ -152,7 +216,7 @@ export class SoundEngine {
     osc.stop(now + duration + 0.05);
   }
 
-  noise(duration, gain, filterFreq, type = 'lowpass', delay = 0, sweepTo = null) {
+  noise(duration, gain, filterFreq, type = 'lowpass', delay = 0, sweepTo = null, destination = null) {
     if (!this.ensure() || this.muted) return;
     const now = this.ctx.currentTime + delay;
     const source = this.ctx.createBufferSource();
@@ -167,7 +231,7 @@ export class SoundEngine {
     g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     source.connect(filter);
     filter.connect(g);
-    g.connect(this.sfxGain);
+    g.connect(destination || this.sfxGain);
     source.start(now);
     source.stop(now + duration + 0.03);
   }
@@ -180,8 +244,14 @@ export class SoundEngine {
     this.noise(0.16, 0.05, 900, 'highpass', 0, 300);
   }
 
-  footstep() {
-    this.noise(0.06, 0.025, 420, 'lowpass');
+  // Pasos: el tuyo suena en tu cabeza; los de los demás llegan desde su
+  // posición, así que se les oye acercarse por un lado u otro.
+  footstep(at = null) {
+    if (!this.ensure()) return;
+    const bus = this.bus(at, 500);
+    if (!bus) return;
+    const near = bus.gain;
+    this.noise(0.06, 0.04 * (0.5 + near * 0.5), 420, 'lowpass', 0, null, bus.destination);
   }
 
   // Entrada al agua: el golpe grave del cuerpo y la espuma que se abre.
@@ -193,93 +263,123 @@ export class SoundEngine {
     this.tone(360, 0.16, 'triangle', 0.025, 0.05, 0.01, 220);
   }
 
-  cast(element) {
+  // Aviso de carga: el hechizo del elemento activo vuelve a estar listo.
+  // Cada elemento suena con su nota y su timbre, subiendo, para reconocerlo
+  // de oído sin apartar la vista del combate.
+  ready(element) {
     if (!this.ensure()) return;
+    const cue = CHARGE_CUES[element] || CHARGE_CUES.fire;
+    this.tone(cue.note, 0.16, cue.type, 0.05, 0, 0.004, cue.note * 1.5);
+    this.tone(cue.note * 2, 0.18, 'sine', 0.022, 0.05, 0.01);
+  }
+
+  cast(element, at = null) {
+    if (!this.ensure()) return;
+    const bus = this.bus(at);
+    if (!bus) return;
+    const dest = bus.destination;
     switch (element) {
       case 'fire':
-        this.noise(0.4, 0.12, 1800, 'bandpass', 0, 300);
-        this.tone(180, 0.32, 'sawtooth', 0.05, 0, 0.01, 80);
-        this.tone(520, 0.18, 'sine', 0.03, 0.04, 0.01, 260);
+        this.noise(0.4, 0.12, 1800, 'bandpass', 0, 300, dest);
+        this.tone(180, 0.32, 'sawtooth', 0.05, 0, 0.01, 80, dest);
+        this.tone(520, 0.18, 'sine', 0.03, 0.04, 0.01, 260, dest);
         break;
       case 'water':
-        this.noise(0.35, 0.09, 900, 'bandpass', 0, 2200);
-        this.tone(360, 0.28, 'sine', 0.06, 0, 0.01, 700);
-        this.tone(720, 0.2, 'sine', 0.025, 0.05, 0.01, 980);
+        this.noise(0.35, 0.09, 900, 'bandpass', 0, 2200, dest);
+        this.tone(360, 0.28, 'sine', 0.06, 0, 0.01, 700, dest);
+        this.tone(720, 0.2, 'sine', 0.025, 0.05, 0.01, 980, dest);
         break;
       case 'wind':
-        this.noise(0.45, 0.1, 500, 'highpass', 0, 3200);
-        this.tone(300, 0.4, 'triangle', 0.03, 0, 0.05, 520);
+        this.noise(0.45, 0.1, 500, 'highpass', 0, 3200, dest);
+        this.tone(300, 0.4, 'triangle', 0.03, 0, 0.05, 520, dest);
         break;
       case 'earth':
-        this.tone(90, 0.42, 'sawtooth', 0.08, 0, 0.01, 45);
-        this.noise(0.35, 0.1, 350, 'lowpass', 0, 120);
+        this.tone(90, 0.42, 'sawtooth', 0.08, 0, 0.01, 45, dest);
+        this.noise(0.35, 0.1, 350, 'lowpass', 0, 120, dest);
         break;
       case 'lightning':
-        this.noise(0.22, 0.14, 3800, 'highpass', 0, 900);
-        this.tone(1200, 0.16, 'square', 0.03, 0, 0.005, 240);
-        this.tone(300, 0.3, 'sawtooth', 0.04, 0.02, 0.01, 80);
+        this.noise(0.22, 0.14, 3800, 'highpass', 0, 900, dest);
+        this.tone(1200, 0.16, 'square', 0.03, 0, 0.005, 240, dest);
+        this.tone(300, 0.3, 'sawtooth', 0.04, 0.02, 0.01, 80, dest);
         break;
       case 'ice':
-        this.tone(880, 0.34, 'triangle', 0.045, 0, 0.02, 1320);
-        this.noise(0.3, 0.05, 5200, 'highpass', 0, 1600);
+        this.tone(880, 0.34, 'triangle', 0.045, 0, 0.02, 1320, dest);
+        this.noise(0.3, 0.05, 5200, 'highpass', 0, 1600, dest);
         break;
       case 'nature':
-        this.tone(196, 0.36, 'triangle', 0.06, 0, 0.03, 240);
-        this.noise(0.34, 0.06, 900, 'bandpass', 0, 320);
+        this.tone(196, 0.36, 'triangle', 0.06, 0, 0.03, 240, dest);
+        this.noise(0.34, 0.06, 900, 'bandpass', 0, 320, dest);
         break;
       case 'dark':
-        this.tone(70, 0.5, 'sine', 0.08, 0, 0.04, 42);
-        this.tone(220, 0.4, 'sawtooth', 0.035, 0.03, 0.05, 110);
-        this.noise(0.4, 0.04, 500, 'lowpass', 0, 90);
+        this.tone(70, 0.5, 'sine', 0.08, 0, 0.04, 42, dest);
+        this.tone(220, 0.4, 'sawtooth', 0.035, 0.03, 0.05, 110, dest);
+        this.noise(0.4, 0.04, 500, 'lowpass', 0, 90, dest);
         break;
       default:
-        this.tone(440, 0.2, 'sine', 0.05);
+        this.tone(440, 0.2, 'sine', 0.05, 0, 0.01, null, dest);
     }
   }
 
-  impact(element) {
+  impact(element, at = null) {
+    if (!this.ensure()) return;
+    const bus = this.bus(at);
+    if (!bus) return;
+    const dest = bus.destination;
     switch (element) {
       case 'fire':
-        this.tone(120, 0.3, 'sawtooth', 0.08, 0, 0.005, 50);
-        this.noise(0.35, 0.12, 900, 'lowpass', 0, 180);
+        this.tone(120, 0.3, 'sawtooth', 0.08, 0, 0.005, 50, dest);
+        this.noise(0.35, 0.12, 900, 'lowpass', 0, 180, dest);
         break;
       case 'water':
-        this.noise(0.3, 0.08, 1400, 'bandpass', 0, 500);
+        this.noise(0.3, 0.08, 1400, 'bandpass', 0, 500, dest);
         break;
       case 'wind':
-        this.noise(0.25, 0.07, 2200, 'highpass', 0, 1200);
+        this.noise(0.25, 0.07, 2200, 'highpass', 0, 1200, dest);
         break;
       case 'earth':
-        this.tone(70, 0.35, 'sine', 0.1, 0, 0.01, 38);
-        this.noise(0.3, 0.09, 300, 'lowpass');
+        this.tone(70, 0.35, 'sine', 0.1, 0, 0.01, 38, dest);
+        this.noise(0.3, 0.09, 300, 'lowpass', 0, null, dest);
         break;
       default:
-        this.noise(0.2, 0.06, 1000, 'lowpass');
+        this.noise(0.2, 0.06, 1000, 'lowpass', 0, null, dest);
     }
   }
 
-  hit() {
-    this.tone(150, 0.1, 'square', 0.04, 0, 0.005, 90);
-    this.noise(0.1, 0.05, 700, 'bandpass');
+  hit(at = null) {
+    if (!this.ensure()) return;
+    const bus = this.bus(at, 500);
+    if (!bus) return;
+    this.tone(150, 0.1, 'square', 0.04, 0, 0.005, 90, bus.destination);
+    this.noise(0.1, 0.05, 700, 'bandpass', 0, null, bus.destination);
   }
 
-  pickup(rarity = 'common') {
+  pickup(rarity = 'common', at = null) {
+    if (!this.ensure()) return;
+    const bus = this.bus(at, 600);
+    if (!bus) return;
     const order = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
     const notes = [523.25, 659.25, 783.99, 1046.5];
     const count = Math.max(1, order.indexOf(rarity) + 1);
     for (let i = 0; i < count; i++) {
-      this.tone(notes[i % notes.length] * (1 + Math.floor(i / 4)), 0.24, 'triangle', 0.05, i * 0.055, 0.005);
+      this.tone(notes[i % notes.length] * (1 + Math.floor(i / 4)), 0.24, 'triangle', 0.05, i * 0.055, 0.005, null, bus.destination);
     }
   }
 
-  heal() {
-    [523.25, 659.25, 783.99].forEach((f, i) => this.tone(f, 0.5, 'sine', 0.045, i * 0.06, 0.02));
+  heal(at = null) {
+    if (!this.ensure()) return;
+    const bus = this.bus(at, 600);
+    if (!bus) return;
+    [523.25, 659.25, 783.99].forEach((f, i) => this.tone(f, 0.5, 'sine', 0.045, i * 0.06, 0.02, null, bus.destination));
   }
 
-  death() {
-    this.tone(300, 1.0, 'sawtooth', 0.07, 0, 0.01, 70);
-    this.tone(150, 1.2, 'triangle', 0.06, 0.05, 0.02, 50);
-    this.noise(0.6, 0.1, 600, 'lowpass', 0, 80);
+  death(at = null) {
+    if (!this.ensure()) return;
+    const bus = this.bus(at, 900);
+    if (!bus) return;
+    const dest = bus.destination;
+    this.tone(300, 1.0, 'sawtooth', 0.07, 0, 0.01, 70, dest);
+    this.tone(150, 1.2, 'triangle', 0.06, 0.05, 0.02, 50, dest);
+    this.noise(0.6, 0.1, 600, 'lowpass', 0, 80, dest);
   }
 
   victory() {
@@ -293,8 +393,13 @@ export class SoundEngine {
     notes.forEach((f, i) => this.tone(f, 1.1, 'sine', 0.06, i * 0.2, 0.02));
   }
 
-  combo() {
-    [261.63, 329.63, 392, 523.25].forEach((f, i) => this.tone(f, 0.7, 'sine', 0.055, i * 0.04, 0.01));
-    this.noise(0.5, 0.08, 1600, 'bandpass', 0, 400);
+  combo(at = null) {
+    if (!this.ensure()) return;
+    const bus = this.bus(at);
+    if (!bus) return;
+    [261.63, 329.63, 392, 523.25].forEach((f, i) =>
+      this.tone(f, 0.7, 'sine', 0.055, i * 0.04, 0.01, null, bus.destination)
+    );
+    this.noise(0.5, 0.08, 1600, 'bandpass', 0, 400, bus.destination);
   }
 }

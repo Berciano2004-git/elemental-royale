@@ -47,6 +47,12 @@ let fpsAccum = 0;
 let serverAllowsAdmin = false;
 let serverError = '';
 let tuneTimer = 0;
+// Aviso de carga y pasos ajenos: se compara la recarga de cada hechizo con la
+// del fotograma anterior y se frena el sonido de pasos para que diez magos a
+// la vez no saturen el mezclador.
+let chargeCds = [[0, 0, 0, 0], [0, 0, 0, 0]];
+let chargeCueAt = -1000;
+let lastRemoteStepAt = -1000;
 // Identidad de la sesión para recuperar el mismo mago si se cae la conexión:
 // vive en la pestaña, así que dos pestañas no se pisan al reconectar.
 const SESSION_KEY = 'elementalRoyale.session';
@@ -667,6 +673,7 @@ async function startMatch(msg) {
   }
 
   loadingMatch = false;
+  resetChargeCues();
   applyAdminValues(admin.values);
   sendAdminTune();
   app.classList.add('playing');
@@ -919,37 +926,39 @@ function selfPosition() {
   return gameView.selfPred || { x: 0, z: 0 };
 }
 
-function closeToSelf(x, z, radius = 520) {
-  const self = selfPosition();
-  return Math.hypot(self.x - x, self.z - z) <= radius;
-}
+// Punto del mundo de un efecto: el audio coloca el sonido allí y lo atenúa
+// con la distancia a la cámara.
+const fxAt = (fx) => ({ x: fx.x, z: fx.z });
 
 function processFx(fxList) {
   for (const fx of fxList) {
     switch (fx.k) {
+      // Los sonidos ajenos llegan desde su posición en el mundo: el audio
+      // los coloca a izquierda o derecha y los apaga con la distancia. Los
+      // tuyos suenan centrados, porque no tiene sentido situarlos alrededor.
       case 'cast':
-        if (closeToSelf(fx.x, fx.z, 380)) audio.cast(fx.el);
+        audio.cast(fx.el, fx.i === selfId ? null : fxAt(fx));
         break;
       case 'boom':
-        if (closeToSelf(fx.x, fx.z, 620)) audio.impact('fire');
+        audio.impact('fire', fxAt(fx));
         break;
       case 'quake':
-        if (closeToSelf(fx.x, fx.z, 620)) audio.impact('earth');
+        audio.impact('earth', fxAt(fx));
         break;
       case 'splash':
-        if (closeToSelf(fx.x, fx.z, 500)) audio.impact('water');
+        audio.impact('water', fxAt(fx));
         break;
       case 'gust':
-        if (closeToSelf(fx.x, fx.z, 500)) audio.impact('wind');
+        audio.impact('wind', fxAt(fx));
         break;
       case 'hit':
-        if (closeToSelf(fx.x, fx.z, 420)) audio.hit();
+        audio.hit(fxAt(fx));
         // Marcador de impacto: si el daño es tuyo, la mira avisa.
         if (fx.o && fx.o === selfId) hud.hitmark();
         break;
       case 'death':
         hud.pushFeed(fx.name, fx.by, fx.cause);
-        if (closeToSelf(fx.x, fx.z, 700)) audio.death();
+        audio.death(fx.i === selfId ? null : fxAt(fx));
         if (fx.by) {
           hud.toast(`${fx.by} ha eliminado a ${fx.name}`, '#ff9aa8');
         }
@@ -959,18 +968,16 @@ function processFx(fxList) {
           const meta = ELEMENTS[fx.el];
           const rarity = RARITIES[fx.rarity] || RARITIES.common;
           hud.toast(`Has recogido ${meta.name} · ${rarity.name}`, elementCss(fx.el));
-          audio.pickup(fx.rarity);
         }
+        audio.pickup(fx.rarity, fx.i === selfId ? null : fxAt(fx));
         break;
       case 'heal':
-        if (fx.i === selfId) {
-          hud.toast('Cristal de vida · +28', '#7bffcf');
-          audio.heal();
-        }
+        if (fx.i === selfId) hud.toast('Cristal de vida · +28', '#7bffcf');
+        audio.heal(fx.i === selfId ? null : fxAt(fx));
         break;
       case 'combo':
         if (fx.i === selfId) hud.toast(`¡${fx.name}!`, '#f3c96b');
-        if (closeToSelf(fx.x, fx.z, 700)) audio.combo();
+        audio.combo(fx.i === selfId ? null : fxAt(fx));
         break;
       default:
         break;
@@ -1024,6 +1031,51 @@ function updateSpectate() {
   }
 }
 
+// Pasos ajenos: cada mago avanza su contador al apoyar el pie. Se oye el
+// paso de quien está cerca, en su posición, con su paneo y su volumen.
+function updateRemoteSteps(nowMs) {
+  const ear = gameView.camera.position;
+  for (const state of gameView.states.values()) {
+    if (state.isSelf || !state.alive) continue;
+    const steps = state.model.steps;
+    const seen = state.lastSteps ?? steps;
+    state.lastSteps = steps;
+    if (steps <= seen) continue;
+    if (Math.hypot(ear.x - state.x, ear.z - state.z) > 500) continue;
+    if (nowMs - lastRemoteStepAt < 45) continue;
+    lastRemoteStepAt = nowMs;
+    audio.footstep({ x: state.x, z: state.z });
+  }
+}
+
+function resetChargeCues() {
+  chargeCds = [[0, 0, 0, 0], [0, 0, 0, 0]];
+  chargeCueAt = -1000;
+}
+
+// Aviso de carga: cuando la recarga de un hechizo del elemento que llevas en
+// la mano llega a cero, suena el aviso de ese elemento. Se compara con el
+// fotograma anterior porque la instantánea solo llega a 20 Hz.
+function updateChargeCues(nowMs) {
+  const snap = selfSnapshot;
+  if (!snap || !snap.cd || !snap.al) return;
+  for (let slot = 0; slot < 2; slot++) {
+    const power = snap.sl[slot];
+    const cds = snap.cd[slot] || [];
+    for (let ability = 0; ability < 4; ability++) {
+      const value = Number(cds[ability]) || 0;
+      const previous = chargeCds[slot][ability];
+      chargeCds[slot][ability] = value;
+      if (value > 0.02 || previous <= 0.02) continue;
+      if (!power || slot !== snap.act) continue;
+      if (paused || admin.isOpen() || admin.isFrozen()) continue;
+      if (nowMs - chargeCueAt < 300) continue;
+      chargeCueAt = nowMs;
+      audio.ready(power.e);
+    }
+  }
+}
+
 function updateAimCursor() {
   const active = selfSnapshot && selfSnapshot.al ? selfSnapshot.sl[selfSnapshot.act] : null;
   const color = active ? elementCss(active.e) : '#f3c96b';
@@ -1045,6 +1097,11 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000));
   lastFrame = now;
+
+  // El oído sigue a la cámara, también en el menú: sin esto los sonidos del
+  // mundo se colocarían respecto a un punto fijo.
+  const ear = gameView.listener();
+  audio.setListener(ear.x, ear.z, ear.rx, ear.rz);
 
   fpsFrames++;
   fpsAccum += dt;
@@ -1081,6 +1138,9 @@ function loop(now) {
       lastFootsteps = steps;
       audio.footstep();
     }
+
+    updateRemoteSteps(now);
+    updateChargeCues(now);
 
     regionTimer += dt;
     if (regionTimer > 1.2 && gameView.seed != null) {
