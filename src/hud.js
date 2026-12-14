@@ -414,11 +414,12 @@ export class HUD {
   hitFrom(angle) {
     const layer = this.damageDir;
     if (!layer || !Number.isFinite(angle)) return;
-    // Elipse del borde: los lados se pegan a los bordes laterales y arriba y
-    // abajo dejan libres los paneles del HUD (tormenta, vida y poderes), así
-    // la marca no queda tapada ni encima de los textos.
+    // Elipse del borde: los lados se pegan a los bordes laterales. En
+    // vertical se mide el HUD de abajo, porque en ventanas estrechas la vida
+    // y los poderes suben mucho y la marca de atrás no puede taparlos.
+    const halfH = window.innerHeight / 2;
     const rx = Math.max(90, window.innerWidth / 2 - 76);
-    const ry = Math.max(90, window.innerHeight / 2 - 122);
+    const ry = Math.max(90, Math.min(halfH - 122, this.bottomHudTop() - 34 - halfH));
     const x = Math.sin(angle) * rx;
     const y = -Math.cos(angle) * ry;
     // Un golpe repetido desde el mismo lado refresca la marca en vez de
@@ -434,6 +435,17 @@ export class HUD {
     layer.appendChild(mark);
     while (layer.children.length > 4) layer.firstElementChild.remove();
     setTimeout(() => mark.remove(), 1200);
+  }
+
+  // Borde superior de los paneles de abajo (vida y poderes). El aviso de
+  // daño usa esta altura para no caer encima de ellos.
+  bottomHudTop() {
+    let top = Infinity;
+    for (const selector of ['.hud-bottom-left', '.hud-bottom-right']) {
+      const rect = document.querySelector(selector)?.getBoundingClientRect();
+      if (rect && rect.height > 0) top = Math.min(top, rect.top);
+    }
+    return top;
   }
 
   flashDamage() {
