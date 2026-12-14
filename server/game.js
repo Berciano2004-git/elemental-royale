@@ -1638,8 +1638,18 @@ function createRoom(options = {}) {
     if (source && source !== target && source.kills !== undefined) target.lastDamager = source;
     if (!options.silent) {
       // `o` identifica a quien hizo el daño: el cliente pinta el marcador de
-      // impacto solo cuando el golpe es suyo.
-      state.fx.push({ k: 'hit', x: target.x, z: target.z, i: target.id, o: source ? source.id : null });
+      // impacto solo cuando el golpe es suyo. `sx`/`sz` es la posición del
+      // atacante en ese instante: sirve para el aviso direccional del borde
+      // aunque el atacante esté oculto o fuera de la vista.
+      state.fx.push({
+        k: 'hit',
+        x: target.x,
+        z: target.z,
+        i: target.id,
+        o: source ? source.id : null,
+        sx: source ? Math.round(source.x) : null,
+        sz: source ? Math.round(source.z) : null,
+      });
     }
     if (target.hp <= 0) killPlayer(target, source, options.cause || 'hechizo');
   }

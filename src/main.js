@@ -953,8 +953,12 @@ function processFx(fxList) {
         break;
       case 'hit':
         audio.hit(fxAt(fx));
-        // Marcador de impacto: si el daño es tuyo, la mira avisa.
+        // Marcador de impacto: si el daño es tuyo, la mira avisa. Si el daño
+        // es tuyo *recibido*, el borde de la pantalla dice de dónde viene.
         if (fx.o && fx.o === selfId) hud.hitmark();
+        else if (fx.i === selfId && Number.isFinite(fx.sx) && Number.isFinite(fx.sz)) {
+          hud.hitFrom(gameView.angleTo(fx.sx, fx.sz));
+        }
         break;
       case 'death':
         hud.pushFeed(fx.name, fx.by, fx.cause);

@@ -65,6 +65,7 @@ export class HUD {
     this.aimCursor = $('aim-cursor');
     this.hitmarker = $('hitmarker');
     this.damageFlash = $('damage-flash');
+    this.damageDir = $('damage-dir');
     this.stormOverlay = $('storm-overlay');
     this.nameplateLayer = $('nameplates');
     this.abilityHints = $('ability-hints');
@@ -111,6 +112,7 @@ export class HUD {
     this.spectate.classList.add('hidden');
     this.aimCursor.classList.add('hidden');
     this.stormOverlay.style.opacity = '0';
+    this.damageDir.innerHTML = '';
     this.nameplateLayer.innerHTML = '';
     this.nameplates.clear();
     this.playerName.textContent = 'Mago';
@@ -403,6 +405,35 @@ export class HUD {
     el.classList.add('show');
     clearTimeout(this.hitmarkTimer);
     this.hitmarkTimer = setTimeout(() => el.classList.remove('show'), 190);
+  }
+
+  // Daño direccional: una marca en el borde de la pantalla señala de dónde
+  // llega el golpe. `angle` es el rumbo del atacante respecto a la vista (0
+  // delante, +π/2 derecha, ±π detrás), así que el borde de arriba es «delante»
+  // y el de abajo «detrás» sin tener que mirar el registro.
+  hitFrom(angle) {
+    const layer = this.damageDir;
+    if (!layer || !Number.isFinite(angle)) return;
+    // Elipse del borde: los lados se pegan a los bordes laterales y arriba y
+    // abajo dejan libres los paneles del HUD (tormenta, vida y poderes), así
+    // la marca no queda tapada ni encima de los textos.
+    const rx = Math.max(90, window.innerWidth / 2 - 76);
+    const ry = Math.max(90, window.innerHeight / 2 - 122);
+    const x = Math.sin(angle) * rx;
+    const y = -Math.cos(angle) * ry;
+    // Un golpe repetido desde el mismo lado refresca la marca en vez de
+    // apilar otra justo encima.
+    const bucket = String(Math.round(angle / 0.35));
+    for (const old of [...layer.children]) {
+      if (old.dataset.bucket === bucket) old.remove();
+    }
+    const mark = document.createElement('div');
+    mark.className = 'dmg-dir';
+    mark.dataset.bucket = bucket;
+    mark.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${angle.toFixed(3)}rad)`;
+    layer.appendChild(mark);
+    while (layer.children.length > 4) layer.firstElementChild.remove();
+    setTimeout(() => mark.remove(), 1200);
   }
 
   flashDamage() {

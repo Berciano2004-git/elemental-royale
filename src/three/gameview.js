@@ -550,6 +550,17 @@ export class GameView {
     };
   }
 
+  // Rumbo de un punto del mundo respecto a la vista, en radianes: 0 delante,
+  // +π/2 a la derecha y ±π detrás. El aviso de daño lo usa para elegir el
+  // borde de la pantalla que corresponde al atacante.
+  angleTo(x, z) {
+    const ear = this.listener();
+    const dx = x - ear.x;
+    const dz = z - ear.z;
+    if (Math.hypot(dx, dz) < 1) return 0;
+    return Math.atan2(dx * ear.rx + dz * ear.rz, dx * ear.fx + dz * ear.fz);
+  }
+
   // Vector de movimiento en coordenadas del mundo a partir de las teclas.
   // Arriba es «hacia donde miro»; el servidor recibe este vector ya girado.
   worldInput(input = this.input) {
