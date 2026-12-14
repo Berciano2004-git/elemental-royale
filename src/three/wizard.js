@@ -29,12 +29,29 @@ const HAT_FIT = {
 };
 const hatFit = (hat) => HAT_FIT[hat] ?? 0.86;
 // La hechicera lleva la melena encima del cráneo, que es más voluminosa que el
-// corte corto del mago. La diadema es una cinta fina que apoya sobre el pelo:
-// si conserva la medida del mago, la melena la engulle y desaparece. Solo esta
-// pieza crece, y solo en la hechicera, para quedar por fuera de la melena.
-const HAT_FIT_HECHICERA = { crystal: 1.2 };
+// corte corto del mago. Con la medida del mago todos los gorros se hunden
+// hasta las cejas y el pelo los tapa por los lados, así que en la hechicera
+// cada pieza crece un poco (más las que apoyan bajas, menos las de copa) y sube
+// sobre el pelo. La diadema y el sombrero de archimago son los que más crecen.
+const HAT_FIT_HECHICERA = {
+  pointy: 1.2,
+  wide: 1.18,
+  horns: 1.16,
+  leaves: 1.16,
+  dark: 1.18,
+  crystal: 1.2,
+  crown: 1.16,
+  viking: 1.18,
+  laurel: 1.16,
+  top: 1.14,
+  earflap: 1.16,
+  fur: 1.16,
+};
 const hatFitFor = (hat, style) =>
-  hatFit(hat) * (style === 'hechicera' ? HAT_FIT_HECHICERA[hat] ?? 1 : 1);
+  hatFit(hat) * (style === 'hechicera' ? HAT_FIT_HECHICERA[hat] ?? 1.16 : 1);
+// Subida del gorro sobre el hueso de la cabeza, en unidades del hueso. Separa
+// el borde del flequillo sin que la pieza llegue a flotar.
+const HAT_LIFT_HECHICERA = 0.032;
 const STAFF_SCALE = 0.62;
 const STAFF_GRIP = 1.32;
 
@@ -1124,8 +1141,9 @@ export function createWizard(look) {
   const hatPivot = new THREE.Group();
   hatPivot.name = 'GorroPivote';
   // La frente queda a 0,58 del mentón y la coronilla a 0,86: el borde de los
-  // gorros apoya en la frente y la copa tiene que subir 0,35 para taparla.
-  hatPivot.position.y = 0.205;
+  // gorros apoya en la frente y la copa tiene que subir 0,35 para taparla. En
+  // la hechicera sube un poco más para dejar libre la melena.
+  hatPivot.position.y = 0.205 + (style === 'hechicera' ? HAT_LIFT_HECHICERA : 0);
   hatPivot.add(hatGroup);
 
   // Los gorros son piezas del mismo taller: fieltro teñible, cuero
