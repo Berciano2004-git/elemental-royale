@@ -43,9 +43,9 @@ const HAT_FIT_HECHICERA = {
   crown: 1.21,
   viking: 1.24,
   laurel: 1.24,
-  top: 1.14,
-  earflap: 1.18,
-  fur: 1.16,
+  top: 1.16,
+  earflap: 1.24,
+  fur: 1.2,
 };
 const hatFitFor = (hat, style) =>
   hatFit(hat) * (style === 'hechicera' ? HAT_FIT_HECHICERA[hat] ?? 1.16 : 1);
@@ -53,7 +53,7 @@ const hatFitFor = (hat, style) =>
 // cada pieza: las bandas duras (casco, corona, laurel) apoyan más alto que las
 // capuchas de tela. Así el borde se asienta en el pelo y no dentro de él.
 const HAT_LIFT_HECHICERA = {
-  pointy: 0.032,
+  pointy: 0.038,
   wide: 0.032,
   horns: 0.048,
   leaves: 0.042,
@@ -62,9 +62,9 @@ const HAT_LIFT_HECHICERA = {
   crown: 0.044,
   viking: 0.048,
   laurel: 0.044,
-  top: 0.032,
-  earflap: 0.036,
-  fur: 0.036,
+  top: 0.036,
+  earflap: 0.042,
+  fur: 0.04,
 };
 const hatLiftFor = (hat, style) =>
   style === 'hechicera' ? HAT_LIFT_HECHICERA[hat] ?? 0.032 : 0;
@@ -386,7 +386,7 @@ function createHechiceraHair(color, underHat = false) {
       // Bajo un gorro la parte de arriba se recoge: el pelo sigue ahí, pero
       // dentro de la copa, y el borde del gorro rodea la cabeza sin que la
       // melena lo engulla por detrás.
-      const crown = underHat && y >= 0.2 ? 0.86 : 1;
+      const crown = underHat && y >= 0.2 ? 0.9 : 1;
       positions.push(halfWidth * sin * grow * crown, nextY, z * grow * crown);
       const shade = 0.78 + hash(j, i) * 0.22;
       colors.push(shade, shade, shade);
