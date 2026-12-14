@@ -1,8 +1,9 @@
 // Audio procedural: música ambiental y efectos de cada elemento.
 //
 // Los sonidos del mundo (casteos, impactos, recogidas y pasos de otros magos)
-// pasan por un panner estéreo y un volumen según la distancia a la cámara: un
-// hechizo a la espalda ya no suena igual que uno delante.
+// pasan por un panner estéreo y un volumen según la distancia a la cámara. El
+// paneo separa izquierda y derecha; las fuentes de detrás se apagan y pierden
+// agudos, así un hechizo a la espalda no suena igual que uno delante.
 
 // Nota y timbre del aviso de carga: cada elemento tiene su propio sonido
 // corto, así se reconoce de oído cuál ha vuelto a estar listo.
@@ -32,9 +33,9 @@ export class SoundEngine {
     this.stormGain = null;
     this.stormSource = null;
     this.stepTimer = 0;
-    // Oído: la cámara. Su posición y su vector «derecha» en el plano sirven
-    // para colocar cada sonido del mundo.
-    this.ear = { x: 0, z: 0, rx: 1, rz: 0 };
+    // Oído: la cámara. Su posición y sus vectores «derecha» y «adelante» en
+    // el plano sirven para colocar cada sonido del mundo.
+    this.ear = { x: 0, z: 0, rx: 1, rz: 0, fx: 0, fz: 1 };
   }
 
   ensure() {
@@ -104,31 +105,40 @@ export class SoundEngine {
     if (this.master) this.master.gain.value = muted ? 0 : this.volume;
   }
 
-  // El oído es la cámara: dónde está y hacia dónde mira. `rx`/`rz` son su
-  // vector derecha en el plano, así que el paneo sale del rumbo de la vista
-  // y no de los ejes del mundo.
-  setListener(x, z, rx, rz) {
-    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-    this.ear.x = x;
-    this.ear.z = z;
-    if (Number.isFinite(rx) && Number.isFinite(rz)) {
-      this.ear.rx = rx;
-      this.ear.rz = rz;
+  // El oído es la cámara: dónde está y hacia dónde mira. `rx`/`rz` es su
+  // vector derecha y `fx`/`fz` su vector adelante, así que el paneo y la
+  // distinción delante/detrás salen del rumbo de la vista, no de los ejes del
+  // mundo.
+  setListener(ear) {
+    if (!ear) return;
+    if (Number.isFinite(ear.x) && Number.isFinite(ear.z)) {
+      this.ear.x = ear.x;
+      this.ear.z = ear.z;
+    }
+    if (Number.isFinite(ear.rx) && Number.isFinite(ear.rz)) {
+      this.ear.rx = ear.rx;
+      this.ear.rz = ear.rz;
+    }
+    if (Number.isFinite(ear.fx) && Number.isFinite(ear.fz)) {
+      this.ear.fx = ear.fx;
+      this.ear.fz = ear.fz;
     }
   }
 
-  // Paneo (–1 izquierda, 1 derecha) y volumen de una fuente del mundo. El
-  // volumen cae con la distancia y se apaga del todo en `far`; el paneo sale
-  // del lado en el que suena respecto a la vista.
+  // Colocación de una fuente del mundo: paneo (–1 izquierda, 1 derecha),
+  // volumen por distancia y `behind` (0 delante, 1 justo a la espalda). El
+  // volumen cae con la distancia y se apaga del todo en `far`.
   place(x, z, far = 800) {
     const dx = x - this.ear.x;
     const dz = z - this.ear.z;
     const dist = Math.hypot(dx, dz);
     if (!Number.isFinite(dist) || dist >= far) return null;
     const side = dist > 1 ? (dx * this.ear.rx + dz * this.ear.rz) / dist : 0;
+    const ahead = dist > 1 ? (dx * this.ear.fx + dz * this.ear.fz) / dist : 1;
     return {
       pan: Math.max(-1, Math.min(1, side * 0.8)),
       gain: Math.max(0.02, Math.pow(Math.max(0, 1 - dist / far), 0.85)),
+      behind: Math.max(0, -ahead),
     };
   }
 
@@ -141,9 +151,15 @@ export class SoundEngine {
     if (!spot) return false;
     const panner = this.ctx.createStereoPanner();
     panner.pan.value = spot.pan;
+    // Detrás: se apaga el volumen y se recortan los agudos. El paneo solo
+    // separa lados, así que esta pérdida es la que dice «está a tu espalda».
+    const muffler = this.ctx.createBiquadFilter();
+    muffler.type = 'lowpass';
+    muffler.frequency.value = 18000 * Math.pow(1200 / 18000, spot.behind);
     const gain = this.ctx.createGain();
-    gain.gain.value = spot.gain;
-    panner.connect(gain);
+    gain.gain.value = spot.gain * (1 - 0.38 * spot.behind);
+    panner.connect(muffler);
+    muffler.connect(gain);
     gain.connect(this.sfxGain);
     return { destination: panner, gain: spot.gain };
   }

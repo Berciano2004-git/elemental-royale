@@ -1099,9 +1099,8 @@ function loop(now) {
   lastFrame = now;
 
   // El oído sigue a la cámara, también en el menú: sin esto los sonidos del
-  // mundo se colocarían respecto a un punto fijo.
-  const ear = gameView.listener();
-  audio.setListener(ear.x, ear.z, ear.rx, ear.rz);
+  // mundo se colocarían respecto a un punto fijo y girar no cambiaría nada.
+  audio.setListener(gameView.listener());
 
   fpsFrames++;
   fpsAccum += dt;

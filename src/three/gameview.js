@@ -534,9 +534,10 @@ export class GameView {
     return this.firstPerson ? this.fpYaw : this.camYaw + Math.PI;
   }
 
-  // Oído para el audio posicional: la cámara y su «derecha» en el plano. El
-  // paneo de cada sonido del mundo sale de aquí, así que girar la vista mueve
-  // también los sonidos.
+  // Oído para el audio posicional: la cámara y sus vectores «derecha» y
+  // «adelante» en el plano. El paneo y la distinción delante/detrás de cada
+  // sonido del mundo salen de aquí, así que girar la vista mueve también los
+  // sonidos.
   listener() {
     const yaw = this.viewYaw();
     return {
@@ -544,6 +545,8 @@ export class GameView {
       z: this.camera.position.z,
       rx: Math.cos(yaw),
       rz: -Math.sin(yaw),
+      fx: Math.sin(yaw),
+      fz: Math.cos(yaw),
     };
   }
 
