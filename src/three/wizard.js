@@ -284,28 +284,28 @@ function shapeHechicera(geometry) {
     const z = position.getZ(i);
     // La máscara central deja intactas las mangas, que en la pose de reposo
     // quedan muy abiertas hacia los lados.
-    const center = 1 - smooth01((Math.abs(x) - 0.34) / 0.18);
-    const waist = smooth01((y - 1.13) / 0.08) * (1 - smooth01((y - 1.43) / 0.09));
-    const shoulders = smooth01((y - 1.44) / 0.06) * (1 - smooth01((y - 1.6) / 0.08));
-    const hips = smooth01((y - 0.9) / 0.08) * (1 - smooth01((y - 1.18) / 0.1));
-    const bust = smooth01((y - 1.31) / 0.06) * (1 - smooth01((y - 1.49) / 0.08));
-    const scaleX = 1 - 0.28 * waist * center - 0.2 * shoulders * center + 0.24 * hips * (1 - center * 0.35);
-    const scaleZ = 1 - 0.18 * waist * center + 0.1 * hips;
+    const center = 1 - smooth01((Math.abs(x) - 0.32) / 0.2);
+    // Curvas de campana en vez de franjas planas: el paso de cintura a cadera
+    // y a hombros es continuo, sin abultamientos ni quiebres en los costados.
+    const gauss = (v, c, w) => Math.exp(-(((v - c) / w) ** 2));
+    const waist = gauss(y, 1.34, 0.13);
+    const shoulders = gauss(y, 1.56, 0.085);
+    const hips = gauss(y, 1.06, 0.13);
+    const bust = gauss(y, 1.43, 0.085);
+    const scaleX = 1 - 0.25 * waist * center - 0.17 * shoulders * center + 0.18 * hips * (1 - center * 0.35);
+    const scaleZ = 1 - 0.14 * waist * center + 0.08 * hips;
     // La túnica se prolonga hacia abajo con sus propios pesos de piel: la falda
     // no es una pieza rígida colgada de la cadera, sino parte de la malla, así
     // que acompaña las piernas al andar, correr, saltar y caer.
     const lower = smooth01((1.02 - y) / 0.14);
     const nextY = y - 0.3 * lower;
-    const flare = 1 + 0.17 * lower;
+    const flare = 1 + 0.14 * lower;
     const nextX = x * scaleX * flare;
     let nextZ = z * scaleZ * flare;
-    // El pecho se reparte en dos lomas suaves a los lados del centro, así se
-    // lee como curvas y no como un bulto único. Solo se toca la parte
-    // delantera para no abombar la espalda.
-    if (center > 0 && bust > 0 && z > -0.02) {
-      const side = Math.min(1, Math.abs(x) / 0.11);
-      nextZ += 0.065 * bust * center * (0.55 + 0.45 * side);
-    }
+    // Volumen discreto del pecho: un desplazamiento continuo que se desvanece
+    // en los lados. Las lomas marcadas dejaban pliegues duros en la malla
+    // facetada; la curva ancha mantiene la forma sin manchar la túnica.
+    if (center > 0 && bust > 0 && z > -0.02) nextZ += 0.028 * bust * center;
     position.setXYZ(i, nextX, nextY, nextZ);
   }
   position.needsUpdate = true;
