@@ -678,8 +678,9 @@ El aspecto es un objeto plano que viaja al servidor y se guarda en `localStorage
 aspectos antiguos sin `style` se interpretan como `mago`.
 
 El estilo `hechicera` se construye en el cliente sobre una copia de la malla: estrecha la
-cintura y los hombros, ensancha las caderas, afina la mandíbula, aclara las cejas pintadas y
-añade labios y rubor procedurales. Sobre el mismo esqueleto lleva una falda cerrada en A
+cintura y los hombros, ensancha las caderas, afina las mangas un 16 % en sección (salvo el
+puño, reconocidas por su peso en los huesos del brazo), afina la mandíbula, aclara las cejas
+pintadas y añade labios y rubor procedurales. Sobre el mismo esqueleto lleva una falda cerrada en A
 (con su propio tejido y pesos de muslo) porque la túnica base termina en el muslo con
 aberturas laterales. La falda tiene un tono propio más profundo que la túnica, un ribete dorado en el bajo y
 una faja de cuero sobre la unión con la túnica; las tres zonas son grupos del mismo

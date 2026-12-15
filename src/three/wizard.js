@@ -268,7 +268,8 @@ function tintSkinTexture(map, skinHex, hairHex, softBrows = false) {
 
 // La hechicera usa la misma malla base que el mago, pero se le da una silueta
 // propia sin separar el esqueleto ni duplicar animaciones: se estrechan la
-// cintura y los hombros y se ensanchan las caderas. La falda es una pieza
+// cintura y los hombros, se ensanchan las caderas y las mangas se afinan un
+// poco en sección. La falda es una pieza
 // aparte (createHechiceraSkirt): la túnica base tiene aberturas en los costados
 // y alargarla dejaba ver el pantalón por ellas. La geometría se clona por
 // instancia para que cada mago conserve su propia forma.
@@ -277,15 +278,26 @@ function smooth01(value) {
   return t * t * (3 - 2 * t);
 }
 
-function shapeHechicera(geometry) {
+function shapeHechicera(geometry, skeleton) {
   const position = geometry.getAttribute('position');
   if (!position) return;
+  const skinIndex = geometry.getAttribute('skinIndex');
+  const skinWeight = geometry.getAttribute('skinWeight');
+  // Los vértices de la manga se reconocen por su peso en los huesos del brazo:
+  // así se estrecha solo la manga y el torso conserva su curva en el hombro.
+  const armJoints = new Set();
+  if (skeleton && skinIndex && skinWeight) {
+    skeleton.bones.forEach((bone, index) => {
+      if (/^(UpperArm|Forearm|Hand)_[LR]$/.test(bone.name)) armJoints.add(index);
+    });
+  }
+  const canShapeSleeves = armJoints.size > 0;
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i);
     const y = position.getY(i);
     const z = position.getZ(i);
-    // La máscara central deja intactas las mangas, que en la pose de reposo
-    // quedan muy abiertas hacia los lados.
+    // La máscara central deja las mangas fuera de las curvas del torso, que en
+    // la pose de reposo quedan muy abiertas hacia los lados.
     const center = 1 - smooth01((Math.abs(x) - 0.32) / 0.2);
     // Curvas de campana en vez de franjas planas: el paso de cintura a cadera
     // y a hombros es continuo, sin abultamientos ni quiebres en los costados.
@@ -295,7 +307,31 @@ function shapeHechicera(geometry) {
     const hips = gauss(y, 1.06, 0.14);
     const scaleX = 1 - 0.23 * waist * center - 0.16 * shoulders * center + 0.18 * hips * (1 - center * 0.35);
     const scaleZ = 1 - 0.13 * waist * center + 0.08 * hips;
-    position.setXYZ(i, x * scaleX, y, z * scaleZ);
+    let nextY = y;
+    let nextZ = z * scaleZ;
+    if (canShapeSleeves) {
+      let arm = 0;
+      for (let k = 0; k < 4; k++) {
+        if (armJoints.has(skinIndex.getComponent(i, k))) arm += skinWeight.getComponent(i, k);
+      }
+      if (arm > 0) {
+        const ax = Math.abs(x);
+        // La manga se estrecha un 16 % en sección (y/z) desde el hombro hasta el
+        // antebrazo, con pivote en el eje del brazo (medido sobre la pose de
+        // reposo). El puño queda como estaba para que la mano no asome por el
+        // borde, y el peso de piel reparte el cambio en el hombro sin costura.
+        const cuff = smooth01((0.80 - ax) / 0.12);
+        const shrink = 1 - 0.16 * arm * cuff;
+        if (shrink < 1) {
+          const t = Math.min(1, Math.max(0, (ax - 0.30) / 0.42));
+          const axisY = 1.444 - 0.052 * t;
+          const axisZ = -0.034;
+          nextY = axisY + (nextY - axisY) * shrink;
+          nextZ = axisZ + (nextZ - axisZ) * shrink;
+        }
+      }
+    }
+    position.setXYZ(i, x * scaleX, nextY, nextZ);
   }
   position.needsUpdate = true;
   geometry.computeVertexNormals();
@@ -2496,7 +2532,7 @@ export function createWizard(look) {
             object.geometry = object.geometry.clone();
             if (object.material.name === 'Tunica') {
               tunicMesh = object;
-              shapeHechicera(object.geometry);
+              shapeHechicera(object.geometry, object.skeleton);
             } else shapeHechiceraFace(object.geometry);
           }
           const material = object.material.clone();
