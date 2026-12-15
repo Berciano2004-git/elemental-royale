@@ -689,7 +689,10 @@ y no se puede retirar) se monta una melena de una sola pieza facetada que sigue 
 tapa ese corte y cae hasta los hombros dejando libre la cara. No crea un segundo esqueleto ni
 duplica los clips: la túnica conserva sus pesos de piel y se deforma con las piernas, y el
 pelo y los rasgos cuelgan del hueso `Head`, de modo que acompañan las mismas animaciones.
-El tono de piel y el color de pelo del taller siguen tiñendo la malla base.
+El tono de piel y el color de pelo del taller siguen tiñendo la malla base. Las piernas
+de la hechicera (el tramo entre el bajo de la falda y la bota) salen de la malla `Detalle`:
+`splitHechiceraLegs` separa sus dos componentes en un grupo con tela lisa oscura derivada del
+color de la túnica, y deja botas, hebillas y cinturón con su atlas original.
 
 El modelo se regenera con dos herramientas:
 

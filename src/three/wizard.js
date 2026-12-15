@@ -712,6 +712,79 @@ function createHechiceraSkirt(robe, hatColor, source) {
   return { mesh, materials: { fabric: material, trim: trimMaterial, belt: beltMaterial } };
 }
 
+// Tela de las piernas de la hechicera: un tono oscuro que conserva un poco el
+// color de la túnica, para que las piernas se lean como medias o calzas.
+function legTone(robe) {
+  return new THREE.Color(robe || '#5b4bd6').lerp(new THREE.Color('#24232b'), 0.8);
+}
+
+// El pantalón y las botas comparten el material Detalle con el atlas original.
+// Se separan los dos componentes grandes que van de la bota a la rodilla en un
+// grupo propio con tela lisa oscura; botas, hebillas y cinturón no se tocan.
+function splitHechiceraLegs(geometry) {
+  const position = geometry.getAttribute('position');
+  const index = geometry.getIndex();
+  if (!position || !index) return false;
+  const count = position.count;
+  const triCount = index.count / 3;
+  const parent = new Int32Array(count);
+  for (let i = 0; i < count; i++) parent[i] = i;
+  const find = (a) => {
+    while (parent[a] !== a) {
+      parent[a] = parent[parent[a]];
+      a = parent[a];
+    }
+    return a;
+  };
+  const union = (a, b) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent[rb] = ra;
+  };
+  for (let t = 0; t < triCount; t++) {
+    const a = index.getX(t * 3);
+    union(a, index.getX(t * 3 + 1));
+    union(a, index.getX(t * 3 + 2));
+  }
+  const bounds = new Map();
+  for (let i = 0; i < count; i++) {
+    const root = find(i);
+    let item = bounds.get(root);
+    if (!item) {
+      item = { n: 0, yMin: Infinity, yMax: -Infinity };
+      bounds.set(root, item);
+    }
+    const y = position.getY(i);
+    item.n++;
+    if (y < item.yMin) item.yMin = y;
+    if (y > item.yMax) item.yMax = y;
+  }
+  // Las piernas son los dos componentes de ~370 vértices que nacen en la bota
+  // (y ~0,46) y suben hasta media pierna (y ~0,73).
+  const legs = new Set();
+  for (const [root, item] of bounds) {
+    if (item.n >= 300 && item.yMin > 0.4 && item.yMin < 0.52 && item.yMax > 0.68 && item.yMax < 0.8) legs.add(root);
+  }
+  if (!legs.size) return false;
+  const legTris = [];
+  const restTris = [];
+  for (let t = 0; t < triCount; t++) {
+    const a = index.getX(t * 3);
+    const b = index.getX(t * 3 + 1);
+    const c = index.getX(t * 3 + 2);
+    const target = legs.has(find(a)) ? legTris : restTris;
+    target.push(a, b, c);
+  }
+  const merged = new Uint32Array(legTris.length + restTris.length);
+  merged.set(legTris, 0);
+  merged.set(restTris, legTris.length);
+  geometry.setIndex(new THREE.BufferAttribute(merged, 1));
+  geometry.clearGroups();
+  geometry.addGroup(0, legTris.length, 1);
+  geometry.addGroup(legTris.length, restTris.length, 0);
+  return true;
+}
+
 // Detalles de la cara que no existen en el atlas del mago: labios y un rubor
 // tenue. Son piezas finas colgadas de `Head`, así que siguen la cabeza en todos
 // los clips sin modificar el esqueleto ni la malla.
@@ -2288,6 +2361,7 @@ export function createWizard(look) {
   let skinMaterial = null;
   let tunicMesh = null;
   let skirtMaterials = null;
+  let legMaterial = null;
 
   let fistGroup = null;
   let fistMaterial = null;
@@ -2415,6 +2489,14 @@ export function createWizard(look) {
       cloth(skirtMaterials.fabric, skirtTone(robe), 0.88, 0);
       cloth(skirtMaterials.trim, new THREE.Color(TRIM_TONE), 0.5, 0.18);
       cloth(skirtMaterials.belt, beltTone(hatColor), 0.78, 0.03);
+    }
+    if (legMaterial) {
+      const tone = legTone(robe);
+      legMaterial.color.copy(tone);
+      legMaterial.emissive.copy(tone);
+      legMaterial.emissiveIntensity = emissive;
+      legMaterial.roughness = styleProps ? styleProps.roughness : 0.92;
+      legMaterial.metalness = styleProps ? styleProps.metalness : 0;
     }
     const staffColor = percentToHex(adminCfg['look.staffColor']);
     const magic = percentToHex(adminCfg['look.magic']);
@@ -2558,7 +2640,21 @@ export function createWizard(look) {
             material.metalness = 0;
           }
           material.roughness = Math.min(1, material.roughness ?? 0.9);
-          object.material = material;
+          if (style === 'hechicera' && material.name === 'Detalle') {
+            object.geometry = object.geometry.clone();
+            if (splitHechiceraLegs(object.geometry)) {
+              legMaterial = new THREE.MeshStandardMaterial({
+                name: 'PiernasHechicera',
+                color: legTone(percentToHex(look.robe || '#5b4bd6')),
+                roughness: 0.92,
+                metalness: 0,
+                flatShading: true,
+                side: THREE.DoubleSide,
+              });
+              materials.push(legMaterial);
+              object.material = [material, legMaterial];
+            } else object.material = material;
+          } else object.material = material;
           materials.push(material);
           glbBases.push({
             material,
