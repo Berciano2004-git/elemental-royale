@@ -595,7 +595,36 @@ function createHechiceraSkirt(robe, hatColor, source) {
     }
   }
   for (let i = 0; i < rings.length - 1; i++) pushQuads(i * SEG, (i + 1) * SEG);
-  // Tapa superior cerrada bajo la túnica; el bajo queda abierto para las piernas.
+  // Cierre del bajo: el revés de la falda sube desde el bajo hacia el centro y
+  // forma un fondo de tela que tapa el interior al mirar desde abajo. Las
+  // piernas salen atravesándolo, igual que salían por la abertura del bajo.
+  const hemRing = rings.length - 1;
+  const hemBase = hemRing * SEG;
+  const [, hemRX, hemFront, hemBack] = rings[hemRing];
+  const underRows = [
+    [0.590, 0.64],
+    [0.612, 0.24],
+  ];
+  const underBase = positions.length / 3;
+  for (let i = 0; i < underRows.length; i++) {
+    const [y, scale] = underRows[i];
+    for (let j = 0; j < SEG; j++) {
+      const angle = (j / SEG) * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const noise = hash(i + 31, j) - 0.5;
+      const grow = 1 + foldAt(0.6, angle) * 0.4;
+      const z = cos >= 0 ? hemFront * cos : hemBack * cos;
+      pushVertex(hemRX * scale * sin * grow, y + noise * 0.003, centerZ + z * scale * grow, 0.74 + hash(j, i + 31) * 0.1);
+    }
+  }
+  pushQuads(hemBase, underBase);
+  pushQuads(underBase, underBase + SEG);
+  const underCenter = positions.length / 3;
+  pushVertex(0, 0.624, centerZ, 0.74);
+  const lastUnder = underBase + SEG;
+  for (let j = 0; j < SEG; j++) indices.push(underCenter, lastUnder + ((j + 1) % SEG), lastUnder + j);
+  // Tapa superior cerrada bajo la túnica.
   const top = positions.length / 3;
   pushVertex(0, rings[0][0], centerZ, 0.92);
   for (let j = 0; j < SEG; j++) indices.push(top, j, (j + 1) % SEG);
@@ -813,34 +842,40 @@ function splitHechiceraLegs(geometry) {
 // modelo en reposo, la malla de piel y el hueso coinciden con la pose de enlace.
 function fitHechiceraFace(skinMeshes, headBone) {
   if (!skinMeshes || !skinMeshes.length || !headBone) return null;
-  headBone.updateWorldMatrix(true, true);
+  let root = headBone;
+  while (root.parent) root = root.parent;
+  root.updateMatrixWorld(true);
   const point = new THREE.Vector3();
   const N = 5;
   const A = Array.from({ length: N }, () => new Array(N).fill(0));
   const B = new Array(N).fill(0);
-  let count = 0;
+  const pts = [];
   for (const mesh of skinMeshes) {
     if (!mesh.geometry) continue;
-    mesh.updateWorldMatrix(true, false);
     const position = mesh.geometry.getAttribute('position');
     if (!position) continue;
+    // Las posiciones guardadas están en la pose de enlace; applyBoneTransform
+    // las pasa a la pose real que se dibuja. Sin esto la cara medida quedaba
+    // varios milímetros por detrás de la cara que se ve y los labios se hundían.
+    const skinned = mesh.isSkinnedMesh && mesh.skeleton && mesh.geometry.getAttribute('skinIndex');
     for (let i = 0; i < position.count; i++) {
       point.fromBufferAttribute(position, i);
+      if (skinned) mesh.applyBoneTransform(i, point);
       mesh.localToWorld(point);
       headBone.worldToLocal(point);
       const x = point.x;
       const y = point.y;
       const z = point.z;
       if (z < 0.03 || Math.abs(x) > 0.1 || y < -0.01 || y > 0.12) continue;
+      pts.push([x, y, z]);
       const t = [1, x * x, y, y * y, x * x * y];
       for (let a = 0; a < N; a++) {
         B[a] += t[a] * z;
         for (let b = 0; b < N; b++) A[a][b] += t[a] * t[b];
       }
-      count++;
     }
   }
-  if (count < 8) return null;
+  if (pts.length < 8) return null;
   // Eliminación de Gauss con pivote parcial.
   const M = A.map((row, i) => [...row, B[i]]);
   for (let col = 0; col < N; col++) {
@@ -862,11 +897,40 @@ function fitHechiceraFace(skinMeshes, headBone) {
     coef[r] = sum / M[r][r];
   }
   const [a0, a1, a2, a3, a4] = coef;
-  const mouthZ = a0 + a1 * 0.0017 + a2 * 0.041 + a3 * 0.0017 + a4 * 0.00007;
+  const zAt = (x, y) => a0 + a1 * x * x + a2 * y + a3 * y * y + a4 * x * x * y;
+  const mouthZ = zAt(0, 0.041);
   // Si el ajuste se va de lo razonable (otra malla de piel), se descarta y se
   // usa la curva fija que ya se usaba antes.
   if (!Number.isFinite(mouthZ) || mouthZ < 0.07 || mouthZ > 0.15) return null;
-  return (x, y) => a0 + a1 * x * x + a2 * y + a3 * y * y + a4 * x * x * y;
+  // Cuánto sobresale la piel real por delante de la curva suave en las
+  // mejillas: el rubor se separa esa holgura para quedar siempre por delante.
+  const bulge = (x0, x1, y0, y1) => {
+    let max = 0;
+    for (const [x, y, z] of pts) {
+      if (Math.abs(x) < x0 || Math.abs(x) > x1 || y < y0 || y > y1) continue;
+      const d = z - zAt(x, y);
+      if (d > max) max = d;
+    }
+    return max;
+  };
+  // Plano de los labios: envuelve la boca como un cilindro vertical (solo varía
+  // con x) y se coloca por delante de la piel en toda la zona de la boca. Sin
+  // pendiente en y, los dos labios miran hacia delante y reciben la misma luz
+  // (con la pendiente de la cara el labio de arriba quedaba negro); la altura
+  // de partida es la justa para tapar la piel, sin flotar en las comisuras.
+  const WRAP = 16;
+  let lipTop = 0;
+  for (const [x, y, z] of pts) {
+    if (Math.abs(x) > 0.036 || y < 0.03 || y > 0.052) continue;
+    const need = z + WRAP * x * x;
+    if (need > lipTop) lipTop = need;
+  }
+  const lipZ0 = Math.min(0.13, Math.max(0.105, lipTop + 0.0016));
+  return {
+    z: zAt,
+    lipPlane: (x) => lipZ0 - WRAP * x * x,
+    cheekLift: Math.min(0.01, Math.max(0.0012, bulge(0.036, 0.095, 0.05, 0.09) + 0.0012)),
+  };
 }
 
 // Detalles de la cara que no existen en el atlas del mago: labios y un rubor
@@ -877,11 +941,16 @@ function createHechiceraFaceDetails(skinMeshes, headBone) {
   const group = new THREE.Group();
   group.name = 'RostroHechicera';
   const materials = [];
-  const faceZ = fitHechiceraFace(skinMeshes, headBone);
+  const face = fitHechiceraFace(skinMeshes, headBone);
+  const faceZ = face ? face.z : null;
+  const cheekLift = face ? face.cheekLift : 0.0012;
   // Curva fija de reserva: la cara cae hacia atrás en los lados, como un cilindro
   // de radio ~0,08 alrededor de la boca.
   const fallbackZ = (x, y) => 0.112 - 9.6 * x * x - 0.25 * (y - 0.041);
   const surfaceZ = (x, y, lift) => (faceZ ? faceZ(x, y) : fallbackZ(x, y)) + lift;
+  // Labios y línea de boca usan el plano curvo medido en la boca: quedan por
+  // delante de la piel y miran de frente, sin la pendiente de la cara.
+  const lipZ = (x, y, extra = 0) => (face ? face.lipPlane(x) : fallbackZ(x, y)) + extra;
   const MOUTH_Y = 0.041;
 
   // El mago ya trae cejas pintadas y una boca dibujada. En vez de taparlas
@@ -900,7 +969,7 @@ function createHechiceraFaceDetails(skinMeshes, headBone) {
   // Labios: pieza fina que sigue la curva de la cara en cada vértice. La línea
   // central conserva la expresión de la boca pintada, pero el volumen y el
   // color son nuevos.
-  const lipWidth = 0.054;
+  const lipWidth = 0.058;
   const lipHeight = 0.018;
   const lipShape = new THREE.Shape();
   lipShape.moveTo(-lipWidth / 2, 0);
@@ -913,7 +982,7 @@ function createHechiceraFaceDetails(skinMeshes, headBone) {
   for (let i = 0; i < lipPosition.count; i++) {
     const x = lipPosition.getX(i);
     const y = MOUTH_Y + lipPosition.getY(i);
-    lipPosition.setXYZ(i, x, y, surfaceZ(x, y, 0.0018));
+    lipPosition.setXYZ(i, x, y, lipZ(x, y));
   }
   lipGeometry.computeVertexNormals();
   const lips = new THREE.Mesh(lipGeometry, lipMat);
@@ -925,7 +994,7 @@ function createHechiceraFaceDetails(skinMeshes, headBone) {
   for (let k = 0; k <= 4; k++) {
     const x = (k / 4 - 0.5) * lipWidth * 0.74;
     const y = MOUTH_Y - 0.001 * Math.sin((Math.PI * k) / 4);
-    linePoints.push(new THREE.Vector3(x, y, surfaceZ(x, y, 0.0024)));
+    linePoints.push(new THREE.Vector3(x, y, lipZ(x, y, 0.0008)));
   }
   const lipLine = new THREE.Mesh(
     new THREE.TubeGeometry(new THREE.CatmullRomCurve3(linePoints), 8, 0.0008, 3, false),
@@ -948,7 +1017,7 @@ function createHechiceraFaceDetails(skinMeshes, headBone) {
     const pushBlush = (dx, dy) => {
       const x = cx + dx * blushRX;
       const y = cy + dy * blushRY;
-      positions.push(x, y, surfaceZ(x, y, 0.0012));
+      positions.push(x, y, surfaceZ(x, y, cheekLift));
       uvs.push(0.5 + dx * 0.5, 0.5 + dy * 0.5);
     };
     pushBlush(0, 0);

@@ -680,16 +680,20 @@ aspectos antiguos sin `style` se interpretan como `mago`.
 El estilo `hechicera` se construye en el cliente sobre una copia de la malla: estrecha la
 cintura y los hombros, ensancha las caderas, afina las mangas un 16 % en sección (salvo el
 puño, reconocidas por su peso en los huesos del brazo), afina la mandíbula, aclara las cejas
-pintadas y añade labios y rubor procedurales: los labios son una pieza fina con su línea de boca y el
-rubor son dos parches de borde difuminado (`createHechiceraFaceDetails`); ambos se apoyan en una
-curva suave ajustada a la piel real de la cara (`fitHechiceraFace`), así que siguen la mejilla y el
-mentón sin flotar en las comisuras ni sobresalir en el perfil. Sobre el mismo esqueleto lleva una falda cerrada en A
+pintadas y añade labios y rubor procedurales (`createHechiceraFaceDetails`). `fitHechiceraFace` mide la
+piel ya posada sobre el hueso `Head` (con `applyBoneTransform`, que es la superficie que se dibuja) y
+ajusta una curva suave; el rubor son dos parches de borde difuminado apoyados en esa curva, y los
+labios son una pieza fina con su línea de boca que envuelve la boca como un cilindro vertical colocado
+justo por delante de la piel: así los dos labios miran de frente, reciben la misma luz y las comisuras
+quedan pegadas a la mejilla. Sobre el mismo esqueleto lleva una falda cerrada en A
 (con su propio tejido y pesos de muslo) porque la túnica base termina en el muslo con
 aberturas laterales. La falda tiene un tono propio más profundo que la túnica, un ribete dorado en el bajo y
 una faja de cuero sobre la unión con la túnica; las tres zonas son grupos del mismo
 `SkinnedMesh`. La tela lleva pliegues suaves de paño (dos ondas radiales que giran al bajar)
 que crecen de la cintura al bajo y solo suman radio hacia fuera, y el ribete copia el pliegue
-a su altura, así que la falda no se estrecha ni choca con los muslos al moverse. Encima del corte corto del modelo (que está modelado en la propia malla
+a su altura, así que la falda no se estrecha ni choca con los muslos al moverse. El bajo se cierra
+por debajo con un fondo de tela del mismo grupo que sube desde el bajo hasta el centro, de modo que
+desde abajo no se ve el interior y las piernas salen atravesándolo. Encima del corte corto del modelo (que está modelado en la propia malla)
 y no se puede retirar) se monta una melena de una sola pieza facetada que sigue el cráneo,
 tapa ese corte y cae hasta los hombros dejando libre la cara. No crea un segundo esqueleto ni
 duplica los clips: la túnica conserva sus pesos de piel y se deforma con las piernas, y el
