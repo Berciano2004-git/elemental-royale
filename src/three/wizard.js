@@ -455,11 +455,28 @@ function createHechiceraHair(color, underHat = false) {
   return { group, material };
 }
 
-// Falda cerrada de la hechicera: la túnica base termina en el muslo con
-// aberturas en los costados, así que alargarla dejaba ver el pantalón por los
-// lados. La falda es una pieza de una sola malla, con vuelo en A y pesos
-// propios sobre el mismo esqueleto, para que siga las animaciones sin abrirse.
-function createHechiceraSkirt(color, source) {
+// Falda de la hechicera: la túnica base termina en el muslo con aberturas en
+// los costados, así que alargarla dejaba ver el pantalón por los lados. La
+// falda es una pieza de una sola malla, con vuelo en A y pesos propios sobre
+// el mismo esqueleto, para que siga las animaciones sin abrirse. Lleva tres
+// zonas en la misma malla: la tela (con tono propio, más profundo que la
+// túnica), un ribete de contraste en el bajo y una faja sobre la unión con la
+// túnica.
+function skirtTone(robe) {
+  // Se oscurece en espacio lineal: el tono se mantiene profundo en cualquier
+  // color elegido y sigue siendo el mismo tejido que la túnica.
+  return new THREE.Color(robe || '#5b4bd6').multiplyScalar(0.74);
+}
+
+// La faja es cuero: una base marrón oscura que se acerca un poco al color del
+// gorro para que combine con él, sea claro u oscuro.
+function beltTone(hatColor) {
+  return new THREE.Color('#59402d').lerp(new THREE.Color(hatColor || '#2b2440'), 0.18);
+}
+
+const TRIM_TONE = '#c9a45c';
+
+function createHechiceraSkirt(robe, hatColor, source) {
   const SEG = 22;
   // Cada anillo: altura, medio ancho (x), fondo delantero (+z) y trasero (-z).
   // La cima queda metida bajo la túnica y la falda sale por fuera de su bajo,
@@ -480,9 +497,36 @@ function createHechiceraSkirt(color, source) {
     const value = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
     return value - Math.floor(value);
   };
+  // Perfil de la tela a una altura dada: el ribete y el bajo de la faja se
+  // apoyan en él para quedar por fuera sin atravesarla.
+  const profileAt = (y) => {
+    let i = 0;
+    while (i < rings.length - 2 && y < rings[i + 1][0]) i++;
+    const a = rings[i];
+    const b = rings[i + 1];
+    const t = Math.min(1, Math.max(0, (a[0] - y) / (a[0] - b[0])));
+    return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
+  };
+  // El bajo cae un poco más en la espalda que delante, como una falda.
+  const backDropAt = (y, cos) => smooth01((-cos + 0.2) / 1.2) * smooth01((0.9 - y) / 0.25) * 0.035;
   const positions = [];
   const colors = [];
   const indices = [];
+  const pushVertex = (x, y, z, shade) => {
+    positions.push(x, y, z);
+    colors.push(shade, shade, shade);
+  };
+  const pushQuads = (ringA, ringB) => {
+    for (let j = 0; j < SEG; j++) {
+      const a0 = ringA + j;
+      const a1 = ringA + ((j + 1) % SEG);
+      const b0 = ringB + j;
+      const b1 = ringB + ((j + 1) % SEG);
+      indices.push(a0, b0, b1, a0, b1, a1);
+    }
+  };
+
+  // --- tela ---
   for (let i = 0; i < rings.length; i++) {
     const [y, rx, front, back] = rings[i];
     for (let j = 0; j < SEG; j++) {
@@ -492,28 +536,69 @@ function createHechiceraSkirt(color, source) {
       const noise = hash(i, j) - 0.5;
       const grow = 1 + noise * 0.02;
       const z = cos >= 0 ? front * cos : back * cos;
-      // El bajo cae un poco más en la espalda que delante, como una falda.
-      const backDrop = smooth01((-cos + 0.2) / 1.2) * smooth01((0.9 - y) / 0.25) * 0.035;
-      const nextY = y - backDrop + noise * 0.004;
-      positions.push(rx * sin * grow, nextY, centerZ + z * grow);
-      const shade = 0.86 + hash(j, i) * 0.14;
-      colors.push(shade, shade, shade);
+      const nextY = y - backDropAt(y, cos) + noise * 0.004;
+      pushVertex(rx * sin * grow, nextY, centerZ + z * grow, 0.86 + hash(j, i) * 0.14);
     }
   }
-  for (let i = 0; i < rings.length - 1; i++) {
-    for (let j = 0; j < SEG; j++) {
-      const a0 = i * SEG + j;
-      const a1 = i * SEG + ((j + 1) % SEG);
-      const b0 = (i + 1) * SEG + j;
-      const b1 = (i + 1) * SEG + ((j + 1) % SEG);
-      indices.push(a0, b0, b1, a0, b1, a1);
-    }
-  }
+  for (let i = 0; i < rings.length - 1; i++) pushQuads(i * SEG, (i + 1) * SEG);
   // Tapa superior cerrada bajo la túnica; el bajo queda abierto para las piernas.
   const top = positions.length / 3;
-  positions.push(0, rings[0][0], centerZ);
-  colors.push(0.92, 0.92, 0.92);
+  pushVertex(0, rings[0][0], centerZ, 0.92);
   for (let j = 0; j < SEG; j++) indices.push(top, j, (j + 1) % SEG);
+  const fabricIndexCount = indices.length;
+
+  // --- ribete del bajo ---
+  // Banda aparte, unos milímetros por fuera de la tela, con su propio material
+  // para que el contraste sea limpio y no un degradado.
+  const trimBase = positions.length / 3;
+  const trimRows = [0.604, 0.562];
+  for (let i = 0; i < trimRows.length; i++) {
+    const y = trimRows[i];
+    const [rx, front, back] = profileAt(y);
+    for (let j = 0; j < SEG; j++) {
+      const angle = (j / SEG) * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const noise = hash(i + 7, j) - 0.5;
+      // La tela puede crecer un 1 % por el ruido; el ribete crece entre un 2,7
+      // y un 4,3 %, así que siempre queda por fuera.
+      const grow = 1.035 + noise * 0.016;
+      const z = cos >= 0 ? front * cos : back * cos;
+      const nextY = y - backDropAt(y, cos) + noise * 0.003;
+      pushVertex(rx * sin * grow, nextY, centerZ + z * grow, 0.88 + hash(j, i + 7) * 0.12);
+    }
+  }
+  pushQuads(trimBase, trimBase + SEG);
+  const trimIndexCount = indices.length - fabricIndexCount;
+
+  // --- faja ---
+  // Primer y último anillo son quillas interiores: se meten dentro de la
+  // túnica y de la falda para que no quede rendija al mirar desde arriba.
+  // Medidas tomadas de la túnica ya moldeada para quedar ~1 cm por fuera.
+  const beltRings = [
+    [1.126, 0.158, 0.145, 0.085],
+    [1.122, 0.182, 0.169, 0.121],
+    [1.092, 0.195, 0.176, 0.130],
+    [1.062, 0.213, 0.184, 0.155],
+    [1.040, 0.227, 0.189, 0.172],
+    [1.036, 0.195, 0.160, 0.135],
+  ];
+  const beltBase = positions.length / 3;
+  for (let i = 0; i < beltRings.length; i++) {
+    const [y, rx, front, back] = beltRings[i];
+    for (let j = 0; j < SEG; j++) {
+      const angle = (j / SEG) * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const noise = hash(i + 19, j) - 0.5;
+      const grow = 1 + noise * 0.01;
+      const z = cos >= 0 ? front * cos : back * cos;
+      pushVertex(rx * sin * grow, y + noise * 0.002, centerZ + z * grow, 0.84 + hash(j, i + 19) * 0.16);
+    }
+  }
+  for (let i = 0; i < beltRings.length - 1; i++) pushQuads(beltBase + i * SEG, beltBase + (i + 1) * SEG);
+  const beltIndexCount = indices.length - fabricIndexCount - trimIndexCount;
+
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -531,7 +616,8 @@ function createHechiceraSkirt(color, source) {
     const y = positions[v * 3 + 1];
     // Arriba manda el torso; abajo la falda sigue un poco a cada muslo según
     // su lado: el vuelo es amplio y no hace falta que se pegue a las piernas,
-    // que darían una rigidez de tabla al levantar el muslo.
+    // que darían una rigidez de tabla al levantar el muslo. La faja queda
+    // entera por encima de y 1,0, así que se mueve solo con el torso.
     const follow = 0.65 * smooth01((1.0 - y) / 0.16);
     const gateL = Math.min(1, Math.max(0, 0.5 + x / 0.13));
     const torso = 1 - follow;
@@ -548,15 +634,37 @@ function createHechiceraSkirt(color, source) {
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeights, 4));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
+  geometry.addGroup(0, fabricIndexCount, 0);
+  geometry.addGroup(fabricIndexCount, trimIndexCount, 1);
+  geometry.addGroup(fabricIndexCount + trimIndexCount, beltIndexCount, 2);
   const material = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(color || '#5b4bd6'),
+    name: 'TelaHechicera',
+    color: skirtTone(robe),
     vertexColors: true,
     roughness: 0.88,
     metalness: 0,
     flatShading: true,
     side: THREE.DoubleSide,
   });
-  const mesh = new THREE.SkinnedMesh(geometry, material);
+  const trimMaterial = new THREE.MeshStandardMaterial({
+    name: 'RibeteHechicera',
+    color: TRIM_TONE,
+    vertexColors: true,
+    roughness: 0.5,
+    metalness: 0.18,
+    flatShading: true,
+    side: THREE.DoubleSide,
+  });
+  const beltMaterial = new THREE.MeshStandardMaterial({
+    name: 'FajaHechicera',
+    color: beltTone(hatColor),
+    vertexColors: true,
+    roughness: 0.78,
+    metalness: 0.03,
+    flatShading: true,
+    side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.SkinnedMesh(geometry, [material, trimMaterial, beltMaterial]);
   mesh.name = 'FaldaHechicera';
   mesh.frustumCulled = false;
   // La falda vive en el mismo espacio que la túnica: copia su transformación
@@ -565,7 +673,7 @@ function createHechiceraSkirt(color, source) {
   mesh.quaternion.copy(source.quaternion);
   mesh.scale.copy(source.scale);
   mesh.bind(skeleton, source.bindMatrix);
-  return { mesh, material };
+  return { mesh, materials: { fabric: material, trim: trimMaterial, belt: beltMaterial } };
 }
 
 // Detalles de la cara que no existen en el atlas del mago: labios y un rubor
@@ -2143,7 +2251,7 @@ export function createWizard(look) {
   let handBone = null;
   let skinMaterial = null;
   let tunicMesh = null;
-  let skirtMaterial = null;
+  let skirtMaterials = null;
 
   let fistGroup = null;
   let fistMaterial = null;
@@ -2259,14 +2367,19 @@ export function createWizard(look) {
     }
 
     const robe = percentToHex(adminCfg['look.robe']);
-    if (skirtMaterial) {
-      skirtMaterial.color.set(robe);
-      skirtMaterial.emissive.set(robe);
-      skirtMaterial.emissiveIntensity = emissive;
-      skirtMaterial.roughness = styleProps ? styleProps.roughness : 0.88;
-      skirtMaterial.metalness = styleProps ? styleProps.metalness : 0;
-    }
     const hatColor = percentToHex(adminCfg['look.hatColor']);
+    if (skirtMaterials) {
+      const cloth = (material, color, roughness, metalness) => {
+        material.color.copy(color);
+        material.emissive.copy(color);
+        material.emissiveIntensity = emissive;
+        material.roughness = styleProps ? styleProps.roughness : roughness;
+        material.metalness = styleProps ? styleProps.metalness : metalness;
+      };
+      cloth(skirtMaterials.fabric, skirtTone(robe), 0.88, 0);
+      cloth(skirtMaterials.trim, new THREE.Color(TRIM_TONE), 0.5, 0.18);
+      cloth(skirtMaterials.belt, beltTone(hatColor), 0.78, 0.03);
+    }
     const staffColor = percentToHex(adminCfg['look.staffColor']);
     const magic = percentToHex(adminCfg['look.magic']);
 
@@ -2442,10 +2555,14 @@ export function createWizard(look) {
         headBone.add(face.group);
         materials.push(...face.materials);
         if (tunicMesh) {
-          const skirt = createHechiceraSkirt(percentToHex(look.robe || '#5b4bd6'), tunicMesh);
+          const skirt = createHechiceraSkirt(
+            percentToHex(look.robe || '#5b4bd6'),
+            percentToHex(look.hatColor || '#2b2440'),
+            tunicMesh
+          );
           tunicMesh.parent.add(skirt.mesh);
-          skirtMaterial = skirt.material;
-          materials.push(skirt.material);
+          skirtMaterials = skirt.materials;
+          materials.push(skirtMaterials.fabric, skirtMaterials.trim, skirtMaterials.belt);
         }
       }
       if (headBone) headBone.add(hatPivot);
