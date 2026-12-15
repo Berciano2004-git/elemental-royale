@@ -684,7 +684,9 @@ pintadas y añade labios y rubor procedurales. Sobre el mismo esqueleto lleva un
 (con su propio tejido y pesos de muslo) porque la túnica base termina en el muslo con
 aberturas laterales. La falda tiene un tono propio más profundo que la túnica, un ribete dorado en el bajo y
 una faja de cuero sobre la unión con la túnica; las tres zonas son grupos del mismo
-`SkinnedMesh`. Encima del corte corto del modelo (que está modelado en la propia malla
+`SkinnedMesh`. La tela lleva pliegues suaves de paño (dos ondas radiales que giran al bajar)
+que crecen de la cintura al bajo y solo suman radio hacia fuera, y el ribete copia el pliegue
+a su altura, así que la falda no se estrecha ni choca con los muslos al moverse. Encima del corte corto del modelo (que está modelado en la propia malla
 y no se puede retirar) se monta una melena de una sola pieza facetada que sigue el cráneo,
 tapa ese corte y cae hasta los hombros dejando libre la cara. No crea un segundo esqueleto ni
 duplica los clips: la túnica conserva sus pesos de piel y se deforma con las piernas, y el

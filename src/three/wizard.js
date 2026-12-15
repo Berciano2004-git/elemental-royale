@@ -497,7 +497,8 @@ function createHechiceraHair(color, underHat = false) {
 // el mismo esqueleto, para que siga las animaciones sin abrirse. Lleva tres
 // zonas en la misma malla: la tela (con tono propio, más profundo que la
 // túnica), un ribete de contraste en el bajo y una faja sobre la unión con la
-// túnica.
+// túnica. La tela lleva pliegues suaves de paño que nacen de la cadera y
+// crecen hacia el bajo, siempre hacia fuera para no acercarse a los muslos.
 function skirtTone(robe) {
   // Se oscurece en espacio lineal: el tono se mantiene profundo en cualquier
   // color elegido y sigue siendo el mismo tejido que la túnica.
@@ -513,7 +514,7 @@ function beltTone(hatColor) {
 const TRIM_TONE = '#c9a45c';
 
 function createHechiceraSkirt(robe, hatColor, source) {
-  const SEG = 22;
+  const SEG = 28;
   // Cada anillo: altura, medio ancho (x), fondo delantero (+z) y trasero (-z).
   // La cima queda metida bajo la túnica y la falda sale por fuera de su bajo,
   // abriéndose en A hasta por encima de la bota.
@@ -545,6 +546,20 @@ function createHechiceraSkirt(robe, hatColor, source) {
   };
   // El bajo cae un poco más en la espalda que delante, como una falda.
   const backDropAt = (y, cos) => smooth01((-cos + 0.2) / 1.2) * smooth01((0.9 - y) / 0.25) * 0.035;
+  // Pliegues de paño: dos ondas suaves que se suman y giran un poco al bajar,
+  // así las crestas no quedan como columnas rectas. La amplitud es 0 en la
+  // cintura (bajo la faja) y máxima en el bajo. Solo suma radio hacia fuera:
+  // el valle queda en el radio original, de modo que la falda no se estrecha
+  // ni se acerca a los muslos respecto a la versión sin pliegues.
+  const FOLD = 0.06;
+  const foldAt = (y, angle) => {
+    const t = smooth01((1.02 - y) / 0.42);
+    if (t <= 0) return 0;
+    const turn = (y - 0.8) * 2.2;
+    const a = 0.5 + 0.5 * Math.cos(angle * 6 + 0.55);
+    const b = 0.5 + 0.5 * Math.cos(angle * 4 - 1.2 + turn);
+    return t * FOLD * (0.62 * a + 0.38 * b);
+  };
   const positions = [];
   const colors = [];
   const indices = [];
@@ -570,10 +585,13 @@ function createHechiceraSkirt(robe, hatColor, source) {
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       const noise = hash(i, j) - 0.5;
-      const grow = 1 + noise * 0.02;
+      const fold = foldAt(y, angle);
+      const grow = (1 + fold) * (1 + noise * 0.01);
       const z = cos >= 0 ? front * cos : back * cos;
       const nextY = y - backDropAt(y, cos) + noise * 0.004;
-      pushVertex(rx * sin * grow, nextY, centerZ + z * grow, 0.86 + hash(j, i) * 0.14);
+      // El valle se oscurece y la cresta se aclara: el paño se lee aunque la
+      // luz sea plana, sin el moteado de antes.
+      pushVertex(rx * sin * grow, nextY, centerZ + z * grow, 0.84 + 0.16 * (fold / FOLD));
     }
   }
   for (let i = 0; i < rings.length - 1; i++) pushQuads(i * SEG, (i + 1) * SEG);
@@ -596,9 +614,10 @@ function createHechiceraSkirt(robe, hatColor, source) {
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       const noise = hash(i + 7, j) - 0.5;
-      // La tela puede crecer un 1 % por el ruido; el ribete crece entre un 2,7
-      // y un 4,3 %, así que siempre queda por fuera.
-      const grow = 1.035 + noise * 0.016;
+      // El ribete copia el pliegue de la tela a su altura y además crece entre
+      // un 3,1 y un 4,7 %; la tela crece como mucho un 0,5 % por el ruido, así
+      // que el ribete siempre queda por fuera, también en las crestas.
+      const grow = (1 + foldAt(y, angle)) * (1.035 + noise * 0.016);
       const z = cos >= 0 ? front * cos : back * cos;
       const nextY = y - backDropAt(y, cos) + noise * 0.003;
       pushVertex(rx * sin * grow, nextY, centerZ + z * grow, 0.88 + hash(j, i + 7) * 0.12);
