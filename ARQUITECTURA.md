@@ -684,8 +684,12 @@ pintadas y añade labios y rubor procedurales (`createHechiceraFaceDetails`). `f
 piel ya posada sobre el hueso `Head` (con `applyBoneTransform`, que es la superficie que se dibuja) y
 ajusta una curva suave; el rubor son dos parches de borde difuminado apoyados en esa curva, y los
 labios son una pieza fina con su línea de boca que envuelve la boca como un cilindro vertical colocado
-justo por delante de la piel: así los dos labios miran de frente, reciben la misma luz y las comisuras
-quedan pegadas a la mejilla. Sobre el mismo esqueleto lleva una falda cerrada en A
+justo por delante de la piel, con color fijo sin luces (más un leve sombreado por vértice, arriba algo
+más oscuro) para que la sombra del ala o de la nariz no deje el labio de arriba negro, y las comisuras
+quedan pegadas a la mejilla. Los gorros se ajustan con `fitHatToHead`: la abertura se iguala al ancho
+de la melena a la altura del apoyo (`hairBoundsAt`), no al ancho máximo; los que cubren la coronilla
+apoyan a 0,19 (borde del flequillo, con el anillo de pelo de 0,19 recogido) y los abiertos a 0,235,
+así que asoman solo unos dedos de pelo y no un rodillo. Sobre el mismo esqueleto lleva una falda cerrada en A
 (con su propio tejido y pesos de muslo) porque la túnica base termina en el muslo con
 aberturas laterales. La falda tiene un tono propio más profundo que la túnica, un ribete dorado en el bajo y
 una faja de cuero sobre la unión con la túnica; las tres zonas son grupos del mismo

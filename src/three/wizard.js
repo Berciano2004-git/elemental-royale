@@ -32,26 +32,35 @@ const hatFit = (hat) => HAT_FIT[hat] ?? 0.86;
 // En la hechicera no hay medidas por pieza: se mide la melena, se mide la
 // abertura del gorro y se apoya uno sobre otro. Cualquier gorro nuevo entra por
 // el mismo camino y queda asentado sin ajustarlo a ojo.
-const HAT_GRIP_Y = 0.235; // altura de la frente donde apoya la cinta
-const HAT_CLEARANCE = 1.02; // holgura de la abertura sobre la melena
+// Los gorros que cubren la coronilla bajan hasta la franja del flequillo (así
+// asoman solo unos dedos de pelo); los abiertos (diadema, corona, laurel) se
+// apoyan sobre el pelo de la frente. La abertura se iguala al ancho de la
+// melena A ESA ALTURA, no al ancho máximo de toda la melena: antes los gorros
+// quedaban más anchos que la cabeza y se veía un rodillo de pelo debajo.
+const HAT_GRIP_Y = 0.235; // altura de la frente (gorros abiertos)
+const HAT_GRIP_COVERED = 0.19; // altura del borde del flequillo (gorros que cubren)
+const HAT_CLEARANCE = 1.03; // holgura de la abertura sobre la melena
 
-// Contorno de la melena: medio ancho máximo (x) y fondo máximo de frente y
+// Contorno de la melena a una altura dada: medio ancho (x) y fondo de frente y
 // nuca. Se mide sobre la malla real, así que un cambio de pelo lo sigue.
-function hairBounds(hair) {
+function hairBoundsAt(hair, y, band = 0.016) {
   let rx = 0;
   let front = 0;
   let back = 0;
+  let found = 0;
   hair.traverse((object) => {
     if (!object.isMesh) return;
     const position = object.geometry.getAttribute('position');
     for (let i = 0; i < position.count; i++) {
+      if (Math.abs(position.getY(i) - y) > band) continue;
       rx = Math.max(rx, Math.abs(position.getX(i)));
       const z = position.getZ(i);
       if (z >= 0) front = Math.max(front, z);
       else back = Math.max(back, -z);
+      found++;
     }
   });
-  return { rx, front, back };
+  return found ? { rx, front, back } : null;
 }
 
 // Abertura del gorro: radio menor de la cinta, la franja que rodea la cabeza
@@ -83,19 +92,21 @@ function hatOpening(hatGroup) {
 // Coloca el gorro por contacto. La cinta apoya en la frente y la abertura se
 // iguala al ancho de la melena: ni hundido ni flotando. El fondo se estira en
 // z lo que la melena es más honda que ancha y se centra entre frente y nuca.
-function fitHatToHead(hatGroup, hatPivot, hair) {
+function fitHatToHead(hatGroup, hatPivot, hair, covered = false) {
   // Las gemas y remates sueltos se colocan con position/rotation: su matriz
   // local sigue siendo identidad hasta el primer render y falsearía la medida.
   hatGroup.traverse((object) => object.updateMatrix());
-  const bounds = hairBounds(hair);
+  const gripY = covered ? HAT_GRIP_COVERED : HAT_GRIP_Y;
+  const bounds = hairBoundsAt(hair, gripY);
   const opening = hatOpening(hatGroup);
-  if (!opening || bounds.rx < 0.01) return;
+  if (!opening || !bounds || bounds.rx < 0.01) return;
   const scale = (bounds.rx * HAT_CLEARANCE) / opening;
   const depth = (bounds.front + bounds.back) / (2 * bounds.rx);
   hatGroup.userData.fitScale = scale;
   hatGroup.userData.fitDepth = depth;
+  hatGroup.userData.fitGripY = gripY;
   setHatScale(hatGroup, scale, depth);
-  hatPivot.position.y = HAT_GRIP_Y;
+  hatPivot.position.y = gripY;
   hatPivot.position.z = (bounds.front - bounds.back) / 2;
 }
 
@@ -442,7 +453,9 @@ function createHechiceraHair(color, underHat = false) {
       // Bajo un gorro la parte de arriba se recoge: el pelo sigue ahí, pero
       // dentro de la copa, y el borde del gorro rodea la cabeza sin que la
       // melena lo engulla por detrás.
-      const crown = underHat && y >= 0.2 ? 0.9 : 1;
+      // Bajo gorro se recoge también el anillo de 0,19 para que el borde del
+      // gorro quede sobre pelo liso y el flequillo empiece justo debajo.
+      const crown = underHat && y >= 0.18 ? 0.9 : 1;
       positions.push(halfWidth * sin * grow * crown, nextY, z * grow * crown);
       const shade = 0.78 + hash(j, i) * 0.22;
       colors.push(shade, shade, shade);
@@ -957,10 +970,15 @@ function createHechiceraFaceDetails(skinMeshes, headBone) {
   // con parches y poner unas segundas cejas encima, se conserva esa base y se
   // refuerza solo lo que aporta una lectura femenina: labios y rubor. Así no
   // hay dos cejas ni óvalos de piel flotando en la frente.
-  const lipMat = new THREE.MeshStandardMaterial({
-    color: '#b2535c', roughness: 0.46, metalness: 0, flatShading: true, side: THREE.DoubleSide,
+  // Los labios no usan luces: la boca queda muchas veces bajo la sombra del
+  // ala del gorro o de la nariz, y el material con luz dejaba el labio de
+  // arriba casi negro y el de abajo rosa vivo. Con color fijo (y un leve
+  // sombreado por vértice: arriba un poco más oscuro) se leen del mismo tono
+  // en cualquier pose y con cualquier gorro.
+  const lipMat = new THREE.MeshBasicMaterial({
+    color: '#b65a64', vertexColors: true, side: THREE.DoubleSide,
   });
-  const lipLineMat = new THREE.MeshBasicMaterial({ color: '#74303b', side: THREE.DoubleSide });
+  const lipLineMat = new THREE.MeshBasicMaterial({ color: '#7c3742', side: THREE.DoubleSide });
   const blushMat = new THREE.MeshBasicMaterial({
     color: '#d97b86', map: getBlushTexture(), transparent: true, opacity: 0.46, depthWrite: false, side: THREE.DoubleSide,
   });
@@ -979,11 +997,17 @@ function createHechiceraFaceDetails(skinMeshes, headBone) {
   lipShape.quadraticCurveTo(-lipWidth * 0.28, -lipHeight * 0.62, -lipWidth / 2, 0);
   const lipGeometry = new THREE.ShapeGeometry(lipShape, 8);
   const lipPosition = lipGeometry.getAttribute('position');
+  const lipColors = [];
   for (let i = 0; i < lipPosition.count; i++) {
     const x = lipPosition.getX(i);
-    const y = MOUTH_Y + lipPosition.getY(i);
+    const localY = lipPosition.getY(i);
+    const y = MOUTH_Y + localY;
     lipPosition.setXYZ(i, x, y, lipZ(x, y));
+    const upper = smooth01((localY - 0.0002) / 0.0035);
+    const shade = 1 - 0.2 * upper;
+    lipColors.push(shade, shade, shade);
   }
+  lipGeometry.setAttribute('color', new THREE.Float32BufferAttribute(lipColors, 3));
   lipGeometry.computeVertexNormals();
   const lips = new THREE.Mesh(lipGeometry, lipMat);
   group.add(lips);
@@ -997,7 +1021,7 @@ function createHechiceraFaceDetails(skinMeshes, headBone) {
     linePoints.push(new THREE.Vector3(x, y, lipZ(x, y, 0.0008)));
   }
   const lipLine = new THREE.Mesh(
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(linePoints), 8, 0.0008, 3, false),
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(linePoints), 8, 0.0006, 3, false),
     lipLineMat
   );
   group.add(lipLine);
@@ -2892,7 +2916,7 @@ export function createWizard(look) {
         headBone.add(hair.group);
         materials.push(hair.material);
         // Con la melena ya construida se mide y se apoya el gorro encima.
-        fitHatToHead(hatGroup, hatPivot, hair.group);
+        fitHatToHead(hatGroup, hatPivot, hair.group, coversCrown(look.hat));
         const face = createHechiceraFaceDetails(skinMeshes, headBone);
         headBone.add(face.group);
         materials.push(...face.materials);
