@@ -28,50 +28,77 @@ const HAT_FIT = {
   fur: 0.92,
 };
 const hatFit = (hat) => HAT_FIT[hat] ?? 0.86;
-// La hechicera lleva la melena encima del cráneo, que es más voluminosa que el
-// corte corto del mago. Con la medida del mago todos los gorros se hunden
-// hasta las cejas y el pelo los tapa por los lados, así que en la hechicera
-// cada pieza crece un poco (más las que apoyan bajas, menos las de copa) y sube
-// sobre el pelo. La diadema y el sombrero de archimago son los que más crecen.
-const HAT_FIT_HECHICERA = {
-  pointy: 1.2,
-  wide: 1.18,
-  horns: 1.24,
-  leaves: 1.22,
-  dark: 1.18,
-  crystal: 1.2,
-  crown: 1.21,
-  viking: 1.24,
-  laurel: 1.24,
-  top: 1.16,
-  earflap: 1.24,
-  fur: 1.2,
-};
-const hatFitFor = (hat, style) =>
-  hatFit(hat) * (style === 'hechicera' ? HAT_FIT_HECHICERA[hat] ?? 1.16 : 1);
-// Subida del gorro sobre el hueso de la cabeza, en unidades del hueso, para
-// cada pieza: las bandas duras (casco, corona, laurel) apoyan más alto que las
-// capuchas de tela. Así el borde se asienta en el pelo y no dentro de él.
-const HAT_LIFT_HECHICERA = {
-  pointy: 0.038,
-  wide: 0.032,
-  horns: 0.048,
-  leaves: 0.042,
-  dark: 0.032,
-  crystal: 0.032,
-  crown: 0.044,
-  viking: 0.048,
-  laurel: 0.044,
-  top: 0.036,
-  earflap: 0.042,
-  fur: 0.04,
-};
-const hatLiftFor = (hat, style) =>
-  style === 'hechicera' ? HAT_LIFT_HECHICERA[hat] ?? 0.032 : 0;
-// El cráneo con melena no es un círculo: es más hondo de nuca a frente que de
-// lado a lado. El gorro se estira en profundidad ese poco para que el borde
-// rodee la cabeza y apoye en todo el contorno, sin huecos a los lados.
-const HAT_DEPTH_HECHICERA = 1.08;
+
+// En la hechicera no hay medidas por pieza: se mide la melena, se mide la
+// abertura del gorro y se apoya uno sobre otro. Cualquier gorro nuevo entra por
+// el mismo camino y queda asentado sin ajustarlo a ojo.
+const HAT_GRIP_Y = 0.235; // altura de la frente donde apoya la cinta
+const HAT_CLEARANCE = 1.02; // holgura de la abertura sobre la melena
+
+// Contorno de la melena: medio ancho máximo (x) y fondo máximo de frente y
+// nuca. Se mide sobre la malla real, así que un cambio de pelo lo sigue.
+function hairBounds(hair) {
+  let rx = 0;
+  let front = 0;
+  let back = 0;
+  hair.traverse((object) => {
+    if (!object.isMesh) return;
+    const position = object.geometry.getAttribute('position');
+    for (let i = 0; i < position.count; i++) {
+      rx = Math.max(rx, Math.abs(position.getX(i)));
+      const z = position.getZ(i);
+      if (z >= 0) front = Math.max(front, z);
+      else back = Math.max(back, -z);
+    }
+  });
+  return { rx, front, back };
+}
+
+// Abertura del gorro: radio menor de la cinta, la franja que rodea la cabeza
+// (en unidades del gorro). Se descartan los remates interiores y las tapas.
+function hatOpening(hatGroup) {
+  const radii = [];
+  hatGroup.traverse((object) => {
+    if (!object.isMesh) return;
+    const position = object.geometry.getAttribute('position');
+    const e = object.matrix.elements;
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i);
+      const y = position.getY(i);
+      const z = position.getZ(i);
+      const px = e[0] * x + e[4] * y + e[8] * z + e[12];
+      const py = e[1] * x + e[5] * y + e[9] * z + e[13];
+      const pz = e[2] * x + e[6] * y + e[10] * z + e[14];
+      const radius = Math.hypot(px, pz);
+      if (py >= -0.03 && py <= 0.04) radii.push(radius);
+    }
+  });
+  let opening = Infinity;
+  for (const radius of radii) {
+    if (radius > 0.25 && radius < opening) opening = radius;
+  }
+  return Number.isFinite(opening) ? opening : 0;
+}
+
+// Coloca el gorro por contacto. La cinta apoya en la frente y la abertura se
+// iguala al ancho de la melena: ni hundido ni flotando. El fondo se estira en
+// z lo que la melena es más honda que ancha y se centra entre frente y nuca.
+function fitHatToHead(hatGroup, hatPivot, hair) {
+  // Las gemas y remates sueltos se colocan con position/rotation: su matriz
+  // local sigue siendo identidad hasta el primer render y falsearía la medida.
+  hatGroup.traverse((object) => object.updateMatrix());
+  const bounds = hairBounds(hair);
+  const opening = hatOpening(hatGroup);
+  if (!opening || bounds.rx < 0.01) return;
+  const scale = (bounds.rx * HAT_CLEARANCE) / opening;
+  const depth = (bounds.front + bounds.back) / (2 * bounds.rx);
+  hatGroup.userData.fitScale = scale;
+  hatGroup.userData.fitDepth = depth;
+  setHatScale(hatGroup, scale, depth);
+  hatPivot.position.y = HAT_GRIP_Y;
+  hatPivot.position.z = (bounds.front - bounds.back) / 2;
+}
+
 // El alto manda el tamaño; la profundidad solo se estira para seguir la forma
 // de la cabeza. Las piezas con cuernos o remates laterales no se deforman.
 function setHatScale(group, scale, depth = 1) {
@@ -1172,19 +1199,13 @@ export function createWizard(look) {
   // ------------------------------------------------------------------ gorro
   const hatGroup = new THREE.Group();
   hatGroup.name = 'Gorro';
-  const hatScale = HAT_SCALE * hatFitFor(look.hat, style);
-  const hatDepth = style === 'hechicera' ? HAT_DEPTH_HECHICERA : 1;
-  setHatScale(hatGroup, hatScale, hatDepth);
+  setHatScale(hatGroup, HAT_SCALE * hatFit(look.hat));
   const hatPivot = new THREE.Group();
   hatPivot.name = 'GorroPivote';
   // La frente queda a 0,58 del mentón y la coronilla a 0,86: el borde de los
   // gorros apoya en la frente y la copa tiene que subir 0,35 para taparla. En
-  // la hechicera sube lo que pide cada pieza para dejar libre la melena.
-  hatPivot.position.y = 0.205 + hatLiftFor(look.hat, style);
-  // La melena no está centrada en el cráneo: cae más por la nuca que por la
-  // frente. El gorro se corre hacia atrás lo mismo para que el borde quede
-  // concéntrico con el pelo: si no, delante se hunde y detrás queda un hueco.
-  hatPivot.position.z = style === 'hechicera' ? -0.016 : 0;
+  // la hechicera el pivote se recoloca al medir la melena.
+  hatPivot.position.y = 0.205;
   hatPivot.add(hatGroup);
 
   // Los gorros son piezas del mismo taller: fieltro teñible, cuero
@@ -2164,8 +2185,8 @@ export function createWizard(look) {
     shadow.visible = adminFlag('look.shadow', true) && !dead;
     setHatScale(
       hatGroup,
-      HAT_SCALE * hatFitFor(look.hat, style) * adminValue('size.hat', 1),
-      style === 'hechicera' ? HAT_DEPTH_HECHICERA : 1
+      (hatGroup.userData.fitScale ?? HAT_SCALE * hatFit(look.hat)) * adminValue('size.hat', 1),
+      hatGroup.userData.fitDepth ?? 1
     );
     staffGroup.scale.setScalar(STAFF_SCALE * adminValue('size.staff', 1) * GRIP_PARENT);
   }
@@ -2298,6 +2319,8 @@ export function createWizard(look) {
         const hair = createHechiceraHair(look.hair || '#6b3f28', coversCrown(look.hat));
         headBone.add(hair.group);
         materials.push(hair.material);
+        // Con la melena ya construida se mide y se apoya el gorro encima.
+        fitHatToHead(hatGroup, hatPivot, hair.group);
         const face = createHechiceraFaceDetails();
         headBone.add(face.group);
         materials.push(...face.materials);
