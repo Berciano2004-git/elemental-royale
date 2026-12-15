@@ -267,22 +267,19 @@ function tintSkinTexture(map, skinHex, hairHex, softBrows = false) {
 }
 
 // La hechicera usa la misma malla base que el mago, pero se le da una silueta
-// propia sin separar el esqueleto ni duplicar animaciones: se estrecha la
-// cintura y se alarga la túnica. La geometría se clona por instancia para que
-// cada mago conserve su propia forma.
+// propia sin separar el esqueleto ni duplicar animaciones: se estrechan la
+// cintura y los hombros y se ensanchan las caderas. La falda es una pieza
+// aparte (createHechiceraSkirt): la túnica base tiene aberturas en los costados
+// y alargarla dejaba ver el pantalón por ellas. La geometría se clona por
+// instancia para que cada mago conserve su propia forma.
 function smooth01(value) {
   const t = Math.min(1, Math.max(0, value));
   return t * t * (3 - 2 * t);
 }
 
-function shapeHechicera(geometry, skeleton) {
+function shapeHechicera(geometry) {
   const position = geometry.getAttribute('position');
   if (!position) return;
-  const skinIndex = geometry.getAttribute('skinIndex');
-  const skinWeight = geometry.getAttribute('skinWeight');
-  const legL = skeleton ? skeleton.bones.findIndex((bone) => bone.name === 'UpperLeg_L') : -1;
-  const legR = skeleton ? skeleton.bones.findIndex((bone) => bone.name === 'UpperLeg_R') : -1;
-  const reweight = !!skinIndex && !!skinWeight && legL >= 0 && legR >= 0;
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i);
     const y = position.getY(i);
@@ -293,58 +290,14 @@ function shapeHechicera(geometry, skeleton) {
     // Curvas de campana en vez de franjas planas: el paso de cintura a cadera
     // y a hombros es continuo, sin abultamientos ni quiebres en los costados.
     const gauss = (v, c, w) => Math.exp(-(((v - c) / w) ** 2));
-    const waist = gauss(y, 1.34, 0.13);
-    const shoulders = gauss(y, 1.56, 0.085);
-    const hips = gauss(y, 1.06, 0.13);
-    const bust = gauss(y, 1.43, 0.085);
-    const scaleX = 1 - 0.25 * waist * center - 0.17 * shoulders * center + 0.18 * hips * (1 - center * 0.35);
-    const scaleZ = 1 - 0.14 * waist * center + 0.08 * hips;
-    // La túnica se prolonga hacia abajo con sus propios pesos de piel: la falda
-    // no es una pieza rígida colgada de la cadera, sino parte de la malla, así
-    // que acompaña las piernas al andar, correr, saltar y caer.
-    const lower = smooth01((1.02 - y) / 0.14);
-    const nextY = y - 0.3 * lower;
-    const flare = 1 + 0.14 * lower;
-    const nextX = x * scaleX * flare;
-    let nextZ = z * scaleZ * flare;
-    // Volumen discreto del pecho: un desplazamiento continuo que se desvanece
-    // en los lados. Las lomas marcadas dejaban pliegues duros en la malla
-    // facetada; la curva ancha mantiene la forma sin manchar la túnica.
-    if (center > 0 && bust > 0 && z > -0.02) nextZ += 0.028 * bust * center;
-    position.setXYZ(i, nextX, nextY, nextZ);
-    // La falda alargada conservaba los pesos del bajo original, que solo
-    // miraban a cadera y espalda; al levantar el muslo, la rodilla atravesaba
-    // la tela. La parte que cuelga sigue ahora al muslo de su lado, con paso
-    // suave desde la cadera, para que la túnica acompañe el ciclo de piernas.
-    if (!reweight) continue;
-    const follow = smooth01((0.96 - nextY) / 0.2);
-    if (follow <= 0 || Math.abs(nextX) >= 0.42) continue;
-    const gateL = Math.min(1, Math.max(0, 0.5 + nextX / 0.13));
-    const indices = [skinIndex.getX(i), skinIndex.getY(i), skinIndex.getZ(i), skinIndex.getW(i)];
-    const weights = [skinWeight.getX(i), skinWeight.getY(i), skinWeight.getZ(i), skinWeight.getW(i)];
-    for (let k = 0; k < 4; k++) weights[k] *= 1 - follow;
-    for (const [bone, amount] of [[legL, follow * gateL], [legR, follow * (1 - gateL)]]) {
-      if (amount <= 0.0005) continue;
-      let slot = indices.indexOf(bone);
-      if (slot < 0) {
-        slot = 0;
-        for (let k = 1; k < 4; k++) if (weights[k] < weights[slot]) slot = k;
-        indices[slot] = bone;
-        weights[slot] = 0;
-      }
-      weights[slot] += amount;
-    }
-    const total = weights[0] + weights[1] + weights[2] + weights[3];
-    if (total > 0) {
-      skinIndex.setXYZW(i, indices[0], indices[1], indices[2], indices[3]);
-      skinWeight.setXYZW(i, weights[0] / total, weights[1] / total, weights[2] / total, weights[3] / total);
-    }
+    const waist = gauss(y, 1.34, 0.15);
+    const shoulders = gauss(y, 1.56, 0.09);
+    const hips = gauss(y, 1.06, 0.14);
+    const scaleX = 1 - 0.23 * waist * center - 0.16 * shoulders * center + 0.18 * hips * (1 - center * 0.35);
+    const scaleZ = 1 - 0.13 * waist * center + 0.08 * hips;
+    position.setXYZ(i, x * scaleX, y, z * scaleZ);
   }
   position.needsUpdate = true;
-  if (reweight) {
-    skinIndex.needsUpdate = true;
-    skinWeight.needsUpdate = true;
-  }
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
 }
@@ -500,6 +453,119 @@ function createHechiceraHair(color, underHat = false) {
   group.name = 'PeloHechicera';
   group.add(mesh);
   return { group, material };
+}
+
+// Falda cerrada de la hechicera: la túnica base termina en el muslo con
+// aberturas en los costados, así que alargarla dejaba ver el pantalón por los
+// lados. La falda es una pieza de una sola malla, con vuelo en A y pesos
+// propios sobre el mismo esqueleto, para que siga las animaciones sin abrirse.
+function createHechiceraSkirt(color, source) {
+  const SEG = 22;
+  // Cada anillo: altura, medio ancho (x), fondo delantero (+z) y trasero (-z).
+  // La cima queda metida bajo la túnica y la falda sale por fuera de su bajo,
+  // abriéndose en A hasta por encima de la bota.
+  const rings = [
+    [1.100, 0.178, 0.150, 0.112],
+    [1.045, 0.215, 0.180, 0.160],
+    [0.990, 0.235, 0.195, 0.180],
+    [0.930, 0.250, 0.205, 0.188],
+    [0.860, 0.263, 0.213, 0.194],
+    [0.780, 0.276, 0.221, 0.199],
+    [0.700, 0.289, 0.229, 0.204],
+    [0.625, 0.301, 0.236, 0.209],
+    [0.565, 0.313, 0.242, 0.214],
+  ];
+  const centerZ = 0.012;
+  const hash = (a, b) => {
+    const value = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
+    return value - Math.floor(value);
+  };
+  const positions = [];
+  const colors = [];
+  const indices = [];
+  for (let i = 0; i < rings.length; i++) {
+    const [y, rx, front, back] = rings[i];
+    for (let j = 0; j < SEG; j++) {
+      const angle = (j / SEG) * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const noise = hash(i, j) - 0.5;
+      const grow = 1 + noise * 0.02;
+      const z = cos >= 0 ? front * cos : back * cos;
+      // El bajo cae un poco más en la espalda que delante, como una falda.
+      const backDrop = smooth01((-cos + 0.2) / 1.2) * smooth01((0.9 - y) / 0.25) * 0.035;
+      const nextY = y - backDrop + noise * 0.004;
+      positions.push(rx * sin * grow, nextY, centerZ + z * grow);
+      const shade = 0.86 + hash(j, i) * 0.14;
+      colors.push(shade, shade, shade);
+    }
+  }
+  for (let i = 0; i < rings.length - 1; i++) {
+    for (let j = 0; j < SEG; j++) {
+      const a0 = i * SEG + j;
+      const a1 = i * SEG + ((j + 1) % SEG);
+      const b0 = (i + 1) * SEG + j;
+      const b1 = (i + 1) * SEG + ((j + 1) % SEG);
+      indices.push(a0, b0, b1, a0, b1, a1);
+    }
+  }
+  // Tapa superior cerrada bajo la túnica; el bajo queda abierto para las piernas.
+  const top = positions.length / 3;
+  positions.push(0, rings[0][0], centerZ);
+  colors.push(0.92, 0.92, 0.92);
+  for (let j = 0; j < SEG; j++) indices.push(top, j, (j + 1) % SEG);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const skeleton = source.skeleton;
+  const boneIndex = (name) => skeleton.bones.findIndex((bone) => bone.name === name);
+  const hips = boneIndex('Hips');
+  const spine = boneIndex('Spine');
+  const legL = boneIndex('UpperLeg_L');
+  const legR = boneIndex('UpperLeg_R');
+  const count = positions.length / 3;
+  const skinIndices = new Uint16Array(count * 4);
+  const skinWeights = new Float32Array(count * 4);
+  for (let v = 0; v < count; v++) {
+    const x = positions[v * 3];
+    const y = positions[v * 3 + 1];
+    // Arriba manda el torso; abajo la falda sigue un poco a cada muslo según
+    // su lado: el vuelo es amplio y no hace falta que se pegue a las piernas,
+    // que darían una rigidez de tabla al levantar el muslo.
+    const follow = 0.65 * smooth01((1.0 - y) / 0.16);
+    const gateL = Math.min(1, Math.max(0, 0.5 + x / 0.13));
+    const torso = 1 - follow;
+    skinIndices[v * 4] = spine;
+    skinWeights[v * 4] = 0.5 * torso;
+    skinIndices[v * 4 + 1] = hips;
+    skinWeights[v * 4 + 1] = 0.5 * torso;
+    skinIndices[v * 4 + 2] = legL;
+    skinWeights[v * 4 + 2] = follow * gateL;
+    skinIndices[v * 4 + 3] = legR;
+    skinWeights[v * 4 + 3] = follow * (1 - gateL);
+  }
+  geometry.setAttribute('skinIndex', new THREE.BufferAttribute(skinIndices, 4));
+  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeights, 4));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const material = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(color || '#5b4bd6'),
+    vertexColors: true,
+    roughness: 0.88,
+    metalness: 0,
+    flatShading: true,
+    side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.SkinnedMesh(geometry, material);
+  mesh.name = 'FaldaHechicera';
+  mesh.frustumCulled = false;
+  // La falda vive en el mismo espacio que la túnica: copia su transformación
+  // local y su matriz de enlace para que el esqueleto la coloque en su sitio.
+  mesh.position.copy(source.position);
+  mesh.quaternion.copy(source.quaternion);
+  mesh.scale.copy(source.scale);
+  mesh.bind(skeleton, source.bindMatrix);
+  return { mesh, material };
 }
 
 // Detalles de la cara que no existen en el atlas del mago: labios y un rubor
@@ -2076,6 +2142,8 @@ export function createWizard(look) {
   let headBone = null;
   let handBone = null;
   let skinMaterial = null;
+  let tunicMesh = null;
+  let skirtMaterial = null;
 
   let fistGroup = null;
   let fistMaterial = null;
@@ -2191,6 +2259,13 @@ export function createWizard(look) {
     }
 
     const robe = percentToHex(adminCfg['look.robe']);
+    if (skirtMaterial) {
+      skirtMaterial.color.set(robe);
+      skirtMaterial.emissive.set(robe);
+      skirtMaterial.emissiveIntensity = emissive;
+      skirtMaterial.roughness = styleProps ? styleProps.roughness : 0.88;
+      skirtMaterial.metalness = styleProps ? styleProps.metalness : 0;
+    }
     const hatColor = percentToHex(adminCfg['look.hatColor']);
     const staffColor = percentToHex(adminCfg['look.staffColor']);
     const magic = percentToHex(adminCfg['look.magic']);
@@ -2304,10 +2379,12 @@ export function createWizard(look) {
       model.traverse((object) => {
         if (object.isMesh) {
           object.frustumCulled = false;
-          if (style === 'hechicera' && (object.material?.name === 'Tunica' || object.material?.name === 'Piel')) {
+              if (style === 'hechicera' && (object.material?.name === 'Tunica' || object.material?.name === 'Piel')) {
             object.geometry = object.geometry.clone();
-            if (object.material.name === 'Tunica') shapeHechicera(object.geometry, object.skeleton);
-            else shapeHechiceraFace(object.geometry);
+            if (object.material.name === 'Tunica') {
+              tunicMesh = object;
+              shapeHechicera(object.geometry);
+            } else shapeHechiceraFace(object.geometry);
           }
           const material = object.material.clone();
           const field = TINTS[material.name];
@@ -2364,6 +2441,12 @@ export function createWizard(look) {
         const face = createHechiceraFaceDetails();
         headBone.add(face.group);
         materials.push(...face.materials);
+        if (tunicMesh) {
+          const skirt = createHechiceraSkirt(percentToHex(look.robe || '#5b4bd6'), tunicMesh);
+          tunicMesh.parent.add(skirt.mesh);
+          skirtMaterial = skirt.material;
+          materials.push(skirt.material);
+        }
       }
       if (headBone) headBone.add(hatPivot);
       if (handBone) {
