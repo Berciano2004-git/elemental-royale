@@ -680,7 +680,10 @@ aspectos antiguos sin `style` se interpretan como `mago`.
 El estilo `hechicera` se construye en el cliente sobre una copia de la malla: estrecha la
 cintura y los hombros, ensancha las caderas, afina las mangas un 16 % en sección (salvo el
 puño, reconocidas por su peso en los huesos del brazo), afina la mandíbula, aclara las cejas
-pintadas y añade labios y rubor procedurales. Sobre el mismo esqueleto lleva una falda cerrada en A
+pintadas y añade labios y rubor procedurales: los labios son una pieza fina con su línea de boca y el
+rubor son dos parches de borde difuminado (`createHechiceraFaceDetails`); ambos se apoyan en una
+curva suave ajustada a la piel real de la cara (`fitHechiceraFace`), así que siguen la mejilla y el
+mentón sin flotar en las comisuras ni sobresalir en el perfil. Sobre el mismo esqueleto lleva una falda cerrada en A
 (con su propio tejido y pesos de muslo) porque la túnica base termina en el muslo con
 aberturas laterales. La falda tiene un tono propio más profundo que la túnica, un ribete dorado en el bajo y
 una faja de cuero sobre la unión con la túnica; las tres zonas son grupos del mismo

@@ -804,80 +804,200 @@ function splitHechiceraLegs(geometry) {
   return true;
 }
 
+// Mide la curva de la cara para apoyar los labios y el rubor en ella. Se toman
+// los vértices de la piel de la parte delantera de la cara, pasados al espacio
+// del hueso `Head`, y se ajusta una superficie suave z(x, y) = a0 + a1·x² +
+// a2·y + a3·y² + a4·x²·y por mínimos cuadrados. Un ajuste suave (y no la malla
+// tal cual) evita que las piezas hereden las aristas de la cara baja en
+// polígonos: siguen la curva sin doblarse ni cortarse en escalones. Con el
+// modelo en reposo, la malla de piel y el hueso coinciden con la pose de enlace.
+function fitHechiceraFace(skinMeshes, headBone) {
+  if (!skinMeshes || !skinMeshes.length || !headBone) return null;
+  headBone.updateWorldMatrix(true, true);
+  const point = new THREE.Vector3();
+  const N = 5;
+  const A = Array.from({ length: N }, () => new Array(N).fill(0));
+  const B = new Array(N).fill(0);
+  let count = 0;
+  for (const mesh of skinMeshes) {
+    if (!mesh.geometry) continue;
+    mesh.updateWorldMatrix(true, false);
+    const position = mesh.geometry.getAttribute('position');
+    if (!position) continue;
+    for (let i = 0; i < position.count; i++) {
+      point.fromBufferAttribute(position, i);
+      mesh.localToWorld(point);
+      headBone.worldToLocal(point);
+      const x = point.x;
+      const y = point.y;
+      const z = point.z;
+      if (z < 0.03 || Math.abs(x) > 0.1 || y < -0.01 || y > 0.12) continue;
+      const t = [1, x * x, y, y * y, x * x * y];
+      for (let a = 0; a < N; a++) {
+        B[a] += t[a] * z;
+        for (let b = 0; b < N; b++) A[a][b] += t[a] * t[b];
+      }
+      count++;
+    }
+  }
+  if (count < 8) return null;
+  // Eliminación de Gauss con pivote parcial.
+  const M = A.map((row, i) => [...row, B[i]]);
+  for (let col = 0; col < N; col++) {
+    let pivot = col;
+    for (let r = col + 1; r < N; r++) {
+      if (Math.abs(M[r][col]) > Math.abs(M[pivot][col])) pivot = r;
+    }
+    if (Math.abs(M[pivot][col]) < 1e-9) return null;
+    [M[col], M[pivot]] = [M[pivot], M[col]];
+    for (let r = col + 1; r < N; r++) {
+      const f = M[r][col] / M[col][col];
+      for (let c = col; c <= N; c++) M[r][c] -= f * M[col][c];
+    }
+  }
+  const coef = new Array(N).fill(0);
+  for (let r = N - 1; r >= 0; r--) {
+    let sum = M[r][N];
+    for (let c = r + 1; c < N; c++) sum -= M[r][c] * coef[c];
+    coef[r] = sum / M[r][r];
+  }
+  const [a0, a1, a2, a3, a4] = coef;
+  const mouthZ = a0 + a1 * 0.0017 + a2 * 0.041 + a3 * 0.0017 + a4 * 0.00007;
+  // Si el ajuste se va de lo razonable (otra malla de piel), se descarta y se
+  // usa la curva fija que ya se usaba antes.
+  if (!Number.isFinite(mouthZ) || mouthZ < 0.07 || mouthZ > 0.15) return null;
+  return (x, y) => a0 + a1 * x * x + a2 * y + a3 * y * y + a4 * x * x * y;
+}
+
 // Detalles de la cara que no existen en el atlas del mago: labios y un rubor
 // tenue. Son piezas finas colgadas de `Head`, así que siguen la cabeza en todos
-// los clips sin modificar el esqueleto ni la malla.
-function createHechiceraFaceDetails() {
+// los clips sin modificar el esqueleto ni la malla. Cada vértice se apoya en
+// la superficie medida de la cara con un pequeño despegue para no parpadear.
+function createHechiceraFaceDetails(skinMeshes, headBone) {
   const group = new THREE.Group();
   group.name = 'RostroHechicera';
   const materials = [];
+  const faceZ = fitHechiceraFace(skinMeshes, headBone);
+  // Curva fija de reserva: la cara cae hacia atrás en los lados, como un cilindro
+  // de radio ~0,08 alrededor de la boca.
+  const fallbackZ = (x, y) => 0.112 - 9.6 * x * x - 0.25 * (y - 0.041);
+  const surfaceZ = (x, y, lift) => (faceZ ? faceZ(x, y) : fallbackZ(x, y)) + lift;
+  const MOUTH_Y = 0.041;
 
   // El mago ya trae cejas pintadas y una boca dibujada. En vez de taparlas
   // con parches y poner unas segundas cejas encima, se conserva esa base y se
-  // refuerza solo lo que aporta una lectura femenina: labios, delineado y
-  // rubor. Así no hay dos cejas ni óvalos de piel flotando en la frente.
+  // refuerza solo lo que aporta una lectura femenina: labios y rubor. Así no
+  // hay dos cejas ni óvalos de piel flotando en la frente.
   const lipMat = new THREE.MeshStandardMaterial({
-    color: '#ad4f60', roughness: 0.52, metalness: 0, flatShading: true, side: THREE.DoubleSide,
+    color: '#b2535c', roughness: 0.46, metalness: 0, flatShading: true, side: THREE.DoubleSide,
   });
-  const lipLineMat = new THREE.MeshBasicMaterial({ color: '#6a2b36', side: THREE.DoubleSide });
-  const lipShineMat = new THREE.MeshBasicMaterial({
-    color: '#f0b3bb', transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide,
-  });
+  const lipLineMat = new THREE.MeshBasicMaterial({ color: '#74303b', side: THREE.DoubleSide });
   const blushMat = new THREE.MeshBasicMaterial({
-    color: '#dc8492', transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide,
+    color: '#d97b86', map: getBlushTexture(), transparent: true, opacity: 0.46, depthWrite: false, side: THREE.DoubleSide,
   });
-  materials.push(lipMat, lipLineMat, lipShineMat, blushMat);
+  materials.push(lipMat, lipLineMat, blushMat);
 
-  // Labios: una pieza plana con las comisuras ligeramente hacia atrás para que
-  // apoye en la curva de la cara. La línea central conserva la expresión de la
-  // boca pintada, pero el volumen y el color son nuevos.
-  const lipWidth = 0.058;
-  const lipHeight = 0.019;
+  // Labios: pieza fina que sigue la curva de la cara en cada vértice. La línea
+  // central conserva la expresión de la boca pintada, pero el volumen y el
+  // color son nuevos.
+  const lipWidth = 0.054;
+  const lipHeight = 0.018;
   const lipShape = new THREE.Shape();
   lipShape.moveTo(-lipWidth / 2, 0);
   lipShape.quadraticCurveTo(-lipWidth * 0.22, lipHeight * 0.64, 0, lipHeight * 0.34);
   lipShape.quadraticCurveTo(lipWidth * 0.22, lipHeight * 0.64, lipWidth / 2, 0);
   lipShape.quadraticCurveTo(lipWidth * 0.28, -lipHeight * 0.62, 0, -lipHeight * 0.5);
   lipShape.quadraticCurveTo(-lipWidth * 0.28, -lipHeight * 0.62, -lipWidth / 2, 0);
-  const lipGeometry = new THREE.ShapeGeometry(lipShape, 6);
+  const lipGeometry = new THREE.ShapeGeometry(lipShape, 8);
   const lipPosition = lipGeometry.getAttribute('position');
   for (let i = 0; i < lipPosition.count; i++) {
     const x = lipPosition.getX(i);
-    lipPosition.setZ(i, -0.007 * (x / (lipWidth / 2)) ** 2);
+    const y = MOUTH_Y + lipPosition.getY(i);
+    lipPosition.setXYZ(i, x, y, surfaceZ(x, y, 0.0018));
   }
   lipGeometry.computeVertexNormals();
   const lips = new THREE.Mesh(lipGeometry, lipMat);
-  lips.position.set(0, 0.041, 0.112);
   group.add(lips);
 
+  // La línea de la boca también se apoya en la cara, para que no se separe de
+  // los labios en los lados.
+  const linePoints = [];
+  for (let k = 0; k <= 4; k++) {
+    const x = (k / 4 - 0.5) * lipWidth * 0.74;
+    const y = MOUTH_Y - 0.001 * Math.sin((Math.PI * k) / 4);
+    linePoints.push(new THREE.Vector3(x, y, surfaceZ(x, y, 0.0024)));
+  }
   const lipLine = new THREE.Mesh(
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-lipWidth * 0.37, 0, 0.003),
-      new THREE.Vector3(0, -0.001, 0.004),
-      new THREE.Vector3(lipWidth * 0.37, 0, 0.003),
-    ]), 6, 0.0009, 3, false),
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(linePoints), 8, 0.0008, 3, false),
     lipLineMat
   );
-  lipLine.position.copy(lips.position);
   group.add(lipLine);
-  const lipShine = new THREE.Mesh(new THREE.CircleGeometry(1, 12), lipShineMat);
-  lipShine.position.set(0, lips.position.y - lipHeight * 0.18, lips.position.z + 0.003);
-  lipShine.scale.set(lipWidth * 0.18, lipHeight * 0.14, 1);
-  group.add(lipShine);
 
-  // Rubor: dos discos casi transparentes sobre las mejillas. No tapan la
-  // textura, solo le dan un tono cálido a la cara al girar. La línea de los ojos
-  // se deja como viene pintada: los tubos que se probaron antes quedaban a
-  // escala de un píxel y no se veían.
+  // Rubor: parche suave sobre cada mejilla. La textura tiene el borde
+  // difuminado, así que no se ve un óvalo recortado, y cada vértice se apoya en
+  // la piel para que el rubor siga la mejilla en vez de flotar en el perfil.
+  const BLUSH_SEG = 18;
+  const blushRX = 0.025;
+  const blushRY = 0.014;
   for (const side of [-1, 1]) {
-    const blush = new THREE.Mesh(new THREE.CircleGeometry(1, 16), blushMat);
-    blush.position.set(side * 0.068, 0.072, 0.092);
-    blush.rotation.y = side * 0.5;
-    blush.scale.set(0.026, 0.014, 1);
-    group.add(blush);
+    const positions = [];
+    const uvs = [];
+    const indices = [];
+    const cx = side * 0.064;
+    const cy = 0.07;
+    const pushBlush = (dx, dy) => {
+      const x = cx + dx * blushRX;
+      const y = cy + dy * blushRY;
+      positions.push(x, y, surfaceZ(x, y, 0.0012));
+      uvs.push(0.5 + dx * 0.5, 0.5 + dy * 0.5);
+    };
+    pushBlush(0, 0);
+    for (let ring = 1; ring <= 2; ring++) {
+      for (let s = 0; s < BLUSH_SEG; s++) {
+        const angle = (s / BLUSH_SEG) * Math.PI * 2;
+        pushBlush(Math.cos(angle) * ring * 0.5, Math.sin(angle) * ring * 0.5);
+      }
+    }
+    const ringStart = (ring) => 1 + (ring - 1) * BLUSH_SEG;
+    for (let s = 0; s < BLUSH_SEG; s++) {
+      indices.push(0, ringStart(1) + s, ringStart(1) + ((s + 1) % BLUSH_SEG));
+    }
+    for (let s = 0; s < BLUSH_SEG; s++) {
+      const a0 = ringStart(1) + s;
+      const a1 = ringStart(1) + ((s + 1) % BLUSH_SEG);
+      const b0 = ringStart(2) + s;
+      const b1 = ringStart(2) + ((s + 1) % BLUSH_SEG);
+      indices.push(a0, b0, b1, a0, b1, a1);
+    }
+    const blushGeometry = new THREE.BufferGeometry();
+    blushGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    blushGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    blushGeometry.setIndex(indices);
+    blushGeometry.computeVertexNormals();
+    group.add(new THREE.Mesh(blushGeometry, blushMat));
   }
 
   return { group, materials };
+}
+
+// Textura de rubor: blanca con alfa en degradado radial, para que el parche se
+// funda con la piel en el borde en vez de dejar un corte limpio.
+let blushTexture = null;
+function getBlushTexture() {
+  if (blushTexture) return blushTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, 'rgba(255,255,255,1)');
+  gradient.addColorStop(0.45, 'rgba(255,255,255,0.72)');
+  gradient.addColorStop(0.8, 'rgba(255,255,255,0.24)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 64, 64);
+  blushTexture = new THREE.CanvasTexture(canvas);
+  return blushTexture;
 }
 
 let glowTexture = null;
@@ -2378,6 +2498,7 @@ export function createWizard(look) {
   let headBone = null;
   let handBone = null;
   let skinMaterial = null;
+  const skinMeshes = [];
   let tunicMesh = null;
   let skirtMaterials = null;
   let legMaterial = null;
@@ -2646,6 +2767,7 @@ export function createWizard(look) {
           let skinSource = null;
           if (material.name === 'Piel') {
             skinMaterial = material;
+            skinMeshes.push(object);
             skinSource = material.map;
             // El mapa de normales añadía grano a la piel. El color viene del
             // atlas original; el tono del taller se aplica en el mapa, no
@@ -2702,7 +2824,7 @@ export function createWizard(look) {
         materials.push(hair.material);
         // Con la melena ya construida se mide y se apoya el gorro encima.
         fitHatToHead(hatGroup, hatPivot, hair.group);
-        const face = createHechiceraFaceDetails();
+        const face = createHechiceraFaceDetails(skinMeshes, headBone);
         headBone.add(face.group);
         materials.push(...face.materials);
         if (tunicMesh) {
