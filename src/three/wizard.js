@@ -973,28 +973,34 @@ function createHechiceraFaceDetails(skinMeshes, headBone) {
   // Los labios no usan luces: la boca queda muchas veces bajo la sombra del
   // ala del gorro o de la nariz, y el material con luz dejaba el labio de
   // arriba casi negro y el de abajo rosa vivo. Con color fijo (y un leve
-  // sombreado por vértice: arriba un poco más oscuro) se leen del mismo tono
-  // en cualquier pose y con cualquier gorro.
+  // sombreado por vértice: arriba y en las comisuras más oscuro) se leen del
+  // mismo tono en cualquier pose y con cualquier gorro.
   const lipMat = new THREE.MeshBasicMaterial({
-    color: '#b65a64', vertexColors: true, side: THREE.DoubleSide,
+    color: '#9c4c57', vertexColors: true, side: THREE.DoubleSide,
   });
   const lipLineMat = new THREE.MeshBasicMaterial({ color: '#7c3742', side: THREE.DoubleSide });
   const blushMat = new THREE.MeshBasicMaterial({
-    color: '#d97b86', map: getBlushTexture(), transparent: true, opacity: 0.46, depthWrite: false, side: THREE.DoubleSide,
+    color: '#d97b86', map: getBlushTexture(), transparent: true, opacity: 0.36, depthWrite: false, side: THREE.DoubleSide,
   });
   materials.push(lipMat, lipLineMat, blushMat);
 
   // Labios: pieza fina que sigue la curva de la cara en cada vértice. La línea
   // central conserva la expresión de la boca pintada, pero el volumen y el
   // color son nuevos.
-  const lipWidth = 0.058;
-  const lipHeight = 0.018;
+  const lipWidth = 0.054;
+  const lipHeight = 0.016;
+  // Labio superior con arco de Cupido (dos cumbres suaves y una muesca central)
+  // y labio inferior más lleno en el centro: antes el borde de arriba era casi
+  // recto y la boca se leía como un par de tiras planas.
   const lipShape = new THREE.Shape();
   lipShape.moveTo(-lipWidth / 2, 0);
-  lipShape.quadraticCurveTo(-lipWidth * 0.22, lipHeight * 0.64, 0, lipHeight * 0.34);
-  lipShape.quadraticCurveTo(lipWidth * 0.22, lipHeight * 0.64, lipWidth / 2, 0);
-  lipShape.quadraticCurveTo(lipWidth * 0.28, -lipHeight * 0.62, 0, -lipHeight * 0.5);
-  lipShape.quadraticCurveTo(-lipWidth * 0.28, -lipHeight * 0.62, -lipWidth / 2, 0);
+  lipShape.quadraticCurveTo(-lipWidth * 0.4, lipHeight * 0.24, -lipWidth * 0.2, lipHeight * 0.58);
+  lipShape.quadraticCurveTo(-lipWidth * 0.1, lipHeight * 0.68, 0, lipHeight * 0.36);
+  lipShape.quadraticCurveTo(lipWidth * 0.1, lipHeight * 0.68, lipWidth * 0.2, lipHeight * 0.58);
+  lipShape.quadraticCurveTo(lipWidth * 0.4, lipHeight * 0.24, lipWidth / 2, 0);
+  lipShape.quadraticCurveTo(lipWidth * 0.36, -lipHeight * 0.42, lipWidth * 0.18, -lipHeight * 0.62);
+  lipShape.quadraticCurveTo(0, -lipHeight * 0.72, -lipWidth * 0.18, -lipHeight * 0.62);
+  lipShape.quadraticCurveTo(-lipWidth * 0.36, -lipHeight * 0.42, -lipWidth / 2, 0);
   const lipGeometry = new THREE.ShapeGeometry(lipShape, 8);
   const lipPosition = lipGeometry.getAttribute('position');
   const lipColors = [];
@@ -1003,8 +1009,12 @@ function createHechiceraFaceDetails(skinMeshes, headBone) {
     const localY = lipPosition.getY(i);
     const y = MOUTH_Y + localY;
     lipPosition.setXYZ(i, x, y, lipZ(x, y));
-    const upper = smooth01((localY - 0.0002) / 0.0035);
-    const shade = 1 - 0.2 * upper;
+    // El labio de arriba es más oscuro (es el que mira abajo), las comisuras se
+    // apagan y el borde del labio inferior se funde con la piel.
+    const upper = smooth01((localY - 0.0004) / 0.003);
+    const side = Math.min(1, Math.abs(x) / (lipWidth / 2));
+    const edge = smooth01((-localY - lipHeight * 0.4) / (lipHeight * 0.3));
+    const shade = 1 - 0.17 * upper - 0.16 * side * side - 0.07 * edge;
     lipColors.push(shade, shade, shade);
   }
   lipGeometry.setAttribute('color', new THREE.Float32BufferAttribute(lipColors, 3));
