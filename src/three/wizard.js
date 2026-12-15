@@ -289,19 +289,23 @@ function shapeHechicera(geometry) {
     const shoulders = smooth01((y - 1.44) / 0.06) * (1 - smooth01((y - 1.6) / 0.08));
     const hips = smooth01((y - 0.9) / 0.08) * (1 - smooth01((y - 1.18) / 0.1));
     const bust = smooth01((y - 1.31) / 0.06) * (1 - smooth01((y - 1.49) / 0.08));
-    const scaleX = 1 - 0.18 * waist * center - 0.12 * shoulders * center + 0.10 * hips * (1 - center * 0.5);
-    const scaleZ = 1 - 0.12 * waist * center + 0.05 * hips;
+    const scaleX = 1 - 0.28 * waist * center - 0.2 * shoulders * center + 0.24 * hips * (1 - center * 0.35);
+    const scaleZ = 1 - 0.18 * waist * center + 0.1 * hips;
     // La túnica se prolonga hacia abajo con sus propios pesos de piel: la falda
     // no es una pieza rígida colgada de la cadera, sino parte de la malla, así
     // que acompaña las piernas al andar, correr, saltar y caer.
     const lower = smooth01((1.02 - y) / 0.14);
     const nextY = y - 0.3 * lower;
-    const flare = 1 + 0.1 * lower;
+    const flare = 1 + 0.17 * lower;
     const nextX = x * scaleX * flare;
     let nextZ = z * scaleZ * flare;
-    // Un volumen discreto en el pecho ayuda a leer la silueta desde el taller;
-    // se limita a la parte delantera para no abombar la espalda.
-    if (center > 0 && bust > 0 && z > -0.02) nextZ += 0.032 * bust * center;
+    // El pecho se reparte en dos lomas suaves a los lados del centro, así se
+    // lee como curvas y no como un bulto único. Solo se toca la parte
+    // delantera para no abombar la espalda.
+    if (center > 0 && bust > 0 && z > -0.02) {
+      const side = Math.min(1, Math.abs(x) / 0.11);
+      nextZ += 0.065 * bust * center * (0.55 + 0.45 * side);
+    }
     position.setXYZ(i, nextX, nextY, nextZ);
   }
   position.needsUpdate = true;
