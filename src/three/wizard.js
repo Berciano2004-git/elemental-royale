@@ -275,9 +275,14 @@ function smooth01(value) {
   return t * t * (3 - 2 * t);
 }
 
-function shapeHechicera(geometry) {
+function shapeHechicera(geometry, skeleton) {
   const position = geometry.getAttribute('position');
   if (!position) return;
+  const skinIndex = geometry.getAttribute('skinIndex');
+  const skinWeight = geometry.getAttribute('skinWeight');
+  const legL = skeleton ? skeleton.bones.findIndex((bone) => bone.name === 'UpperLeg_L') : -1;
+  const legR = skeleton ? skeleton.bones.findIndex((bone) => bone.name === 'UpperLeg_R') : -1;
+  const reweight = !!skinIndex && !!skinWeight && legL >= 0 && legR >= 0;
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i);
     const y = position.getY(i);
@@ -307,8 +312,39 @@ function shapeHechicera(geometry) {
     // facetada; la curva ancha mantiene la forma sin manchar la túnica.
     if (center > 0 && bust > 0 && z > -0.02) nextZ += 0.028 * bust * center;
     position.setXYZ(i, nextX, nextY, nextZ);
+    // La falda alargada conservaba los pesos del bajo original, que solo
+    // miraban a cadera y espalda; al levantar el muslo, la rodilla atravesaba
+    // la tela. La parte que cuelga sigue ahora al muslo de su lado, con paso
+    // suave desde la cadera, para que la túnica acompañe el ciclo de piernas.
+    if (!reweight) continue;
+    const follow = smooth01((0.96 - nextY) / 0.2);
+    if (follow <= 0 || Math.abs(nextX) >= 0.42) continue;
+    const gateL = Math.min(1, Math.max(0, 0.5 + nextX / 0.13));
+    const indices = [skinIndex.getX(i), skinIndex.getY(i), skinIndex.getZ(i), skinIndex.getW(i)];
+    const weights = [skinWeight.getX(i), skinWeight.getY(i), skinWeight.getZ(i), skinWeight.getW(i)];
+    for (let k = 0; k < 4; k++) weights[k] *= 1 - follow;
+    for (const [bone, amount] of [[legL, follow * gateL], [legR, follow * (1 - gateL)]]) {
+      if (amount <= 0.0005) continue;
+      let slot = indices.indexOf(bone);
+      if (slot < 0) {
+        slot = 0;
+        for (let k = 1; k < 4; k++) if (weights[k] < weights[slot]) slot = k;
+        indices[slot] = bone;
+        weights[slot] = 0;
+      }
+      weights[slot] += amount;
+    }
+    const total = weights[0] + weights[1] + weights[2] + weights[3];
+    if (total > 0) {
+      skinIndex.setXYZW(i, indices[0], indices[1], indices[2], indices[3]);
+      skinWeight.setXYZW(i, weights[0] / total, weights[1] / total, weights[2] / total, weights[3] / total);
+    }
   }
   position.needsUpdate = true;
+  if (reweight) {
+    skinIndex.needsUpdate = true;
+    skinWeight.needsUpdate = true;
+  }
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
 }
@@ -2270,7 +2306,7 @@ export function createWizard(look) {
           object.frustumCulled = false;
           if (style === 'hechicera' && (object.material?.name === 'Tunica' || object.material?.name === 'Piel')) {
             object.geometry = object.geometry.clone();
-            if (object.material.name === 'Tunica') shapeHechicera(object.geometry);
+            if (object.material.name === 'Tunica') shapeHechicera(object.geometry, object.skeleton);
             else shapeHechiceraFace(object.geometry);
           }
           const material = object.material.clone();
