@@ -684,7 +684,8 @@ pintadas y añade labios y rubor procedurales (`createHechiceraFaceDetails`). `f
 piel ya posada sobre el hueso `Head` (con `applyBoneTransform`, que es la superficie que se dibuja) y
 ajusta una curva suave; el rubor son dos parches de borde difuminado apoyados en esa curva, y los
 labios son una pieza fina con su línea de boca que envuelve la boca como un cilindro vertical colocado
-justo por delante de la piel; el labio superior lleva arco de Cupido y el inferior es más lleno en el
+justo por delante de la piel (`LIP_LIFT = 0,002`, un despegue mínimo para que la piel no los recorte
+en la zancada de correr); el labio superior lleva arco de Cupido y el inferior es más lleno en el
 centro. Llevan color fijo sin luces (más un leve sombreado por vértice: arriba y en las comisuras más
 oscuro) para que la sombra del ala o de la nariz no deje el labio de arriba negro, y las comisuras
 quedan pegadas a la mejilla. Los gorros se ajustan con `fitHatToHead`: la abertura se iguala al ancho

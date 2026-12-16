@@ -963,7 +963,11 @@ function createHechiceraFaceDetails(skinMeshes, headBone) {
   const surfaceZ = (x, y, lift) => (faceZ ? faceZ(x, y) : fallbackZ(x, y)) + lift;
   // Labios y línea de boca usan el plano curvo medido en la boca: quedan por
   // delante de la piel y miran de frente, sin la pendiente de la cara.
-  const lipZ = (x, y, extra = 0) => (face ? face.lipPlane(x) : fallbackZ(x, y)) + extra;
+  // Al correr la piel de la cara se deforma un poco y puede adelantarse a la
+  // superficie medida en reposo; un despegue mínimo evita que el filtrum y la
+  // nariz recorten los labios en plena zancada sin que se noten de perfil.
+  const LIP_LIFT = 0.002;
+  const lipZ = (x, y, extra = LIP_LIFT) => (face ? face.lipPlane(x) : fallbackZ(x, y)) + extra;
   const MOUTH_Y = 0.041;
 
   // El mago ya trae cejas pintadas y una boca dibujada. En vez de taparlas
@@ -1028,7 +1032,7 @@ function createHechiceraFaceDetails(skinMeshes, headBone) {
   for (let k = 0; k <= 4; k++) {
     const x = (k / 4 - 0.5) * lipWidth * 0.74;
     const y = MOUTH_Y - 0.001 * Math.sin((Math.PI * k) / 4);
-    linePoints.push(new THREE.Vector3(x, y, lipZ(x, y, 0.0008)));
+    linePoints.push(new THREE.Vector3(x, y, lipZ(x, y, LIP_LIFT + 0.0008)));
   }
   const lipLine = new THREE.Mesh(
     new THREE.TubeGeometry(new THREE.CatmullRomCurve3(linePoints), 8, 0.0006, 3, false),
