@@ -250,7 +250,16 @@ export class Viewmodel {
     this.halo.scale.setScalar(0.2);
     this.staff.add(this.halo);
 
-    this.rig.add(this.armR, this.armL, this.staff);
+    // El brazo derecho y el báculo giran juntos alrededor del punto de agarre:
+    // si el asta se inclinara suelta, el puño se quedaría atrás al lanzar.
+    this.gripPoint = gripPoint.clone();
+    this.armR.position.copy(gripPoint).negate();
+    this.staff.position.copy(gripPoint).negate();
+    this.weapon = new THREE.Group();
+    this.weapon.position.copy(gripPoint);
+    this.weapon.add(this.armR, this.staff);
+
+    this.rig.add(this.weapon, this.armL);
 
     // Base neutra: todo el balanceo se aplica desde aquí.
     this.rig.position.set(0, 0, 0);
@@ -306,9 +315,10 @@ export class Viewmodel {
     this.rig.position.set(sway * 0.8, bob + idle - swim * 0.07, -punch * 0.05);
     this.rig.rotation.set(-punch * 0.2 - swim * 0.12, sway * 0.5, this.lean + sway * 1.4);
 
-    // El báculo acompaña al cuerpo; en el golpe se echa atrás y luego vuelve.
-    this.staff.rotation.set(-punch * 0.42, punch * 0.12, -punch * 0.1);
-    this.staff.position.z = punch * 0.07;
+    // El báculo y la mano que lo sujeta acompañan al cuerpo; en el golpe se
+    // echan atrás juntos y luego vuelven.
+    this.weapon.rotation.set(-punch * 0.42, punch * 0.12, -punch * 0.1);
+    this.weapon.position.z = this.gripPoint.z + punch * 0.07;
     this.gem.rotation.y += dt * (0.7 + punch * 6);
     this.gemMat.emissiveIntensity = 0.46 + Math.sin(t * 3.1) * 0.08 + punch * 1.1;
     this.halo.scale.setScalar(0.2 + punch * 0.1 + Math.sin(t * 3.1) * 0.008);
