@@ -530,13 +530,17 @@ del rumbo de la cabeza (`aimFromYaw`), de modo que mirar arriba o abajo nunca de
 congelado y el movimiento sigue respondiendo.
 
 La cámara:
-- Tercera persona orbital: el pivote está clavado en el mago y nunca se desplaza con el cursor.
-  **Q/E** giran alrededor del mago, **R/F** cambian la elevación y el **botón central arrastrado**
-  hace ambas cosas con el ratón; la rueda regula la distancia, entre los límites del panel. La
-  distancia, la inclinación, el FOV y el suavizado son configurables. La cámara retrocede si su
-  posición cae dentro de un prop y se mantiene por encima del suelo o del agua.
-- Primera persona (**V**): bloquea el puntero, el ojo se coloca a 2,9 × escala sobre los pies (a
-  la altura de los ojos del modelo) y el FOV se abre 12°. Al soltar el puntero se pausa.
+- Primera persona (vista principal): cada partida empieza en ella. Bloquea el puntero al entrar
+  (si el navegador no lo concede, el primer clic en la escena lo pide y un aviso lo indica), el
+  ojo se coloca a 2,9 × escala sobre los pies (a la altura de los ojos del modelo) y el FOV se
+  abre 12°. Al soltar el puntero se pausa.
+- Tercera persona orbital (vista secundaria, **V**): el pivote está clavado en el mago y nunca se
+  desplaza con el cursor. Al cambiar a ella la cámara se coloca detrás del mago, mirando hacia
+  donde miraba. **Q/E** giran alrededor del mago, **R/F** cambian la elevación y el **botón
+  central arrastrado** hace ambas cosas con el ratón; la rueda regula la distancia, entre los
+  límites del panel. La distancia, la inclinación, el FOV y el suavizado son configurables. La
+  cámara retrocede si su posición cae dentro de un prop y se mantiene por encima del suelo o del
+  agua.
 - Agua: baja a ~23°, se acerca, enfoca la línea de flotación y eleva el ojo en primera persona
   para no mirar desde el fondo. La órbita elegida se conserva al volver a tierra.
 - Entrada al agua: cinemática de 3,8 s con cámara baja que orbita, salpicadura, anillos y barras

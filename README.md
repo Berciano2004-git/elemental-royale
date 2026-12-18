@@ -67,10 +67,10 @@ entorno y las comprobaciones están en **[DESPLIEGUE.md](DESPLIEGUE.md)**.
 | Entrada | Acción |
 | --- | --- |
 | **W A S D** / flechas | Mover al mago respecto a la vista (arriba es hacia donde miras) |
-| **Ratón** | Apuntar en vista elevada; en primera persona, mirar alrededor |
-| **Q / E** | Girar la cámara alrededor del mago |
-| **R / F** | Subir o bajar la cámara |
-| **Botón central (arrastrar)** | Orbitar la cámara con el ratón |
+| **Ratón** | Mirar alrededor en primera persona; apuntar en tercera persona |
+| **Q / E** | Girar la cámara en tercera persona |
+| **R / F** | Subir o bajar la cámara en tercera persona |
+| **Botón central (arrastrar)** | Orbitar la cámara en tercera persona |
 | **Clic izquierdo** | Hechizo principal del poder activo |
 | **Clic derecho** | Hechizo secundario del poder activo |
 | **1 / 2** | Cambiar de elemento equipado |
@@ -78,16 +78,18 @@ entorno y las comprobaciones están en **[DESPLIEGUE.md](DESPLIEGUE.md)**.
 | **4 / 5** | Tercer y cuarto hechizo del elemento activo |
 | **Espacio** | Saltar (también salta la cinemática de nado) |
 | **Shift** | Correr, consume aguante |
-| **V** | Primera persona / vista elevada (el puntero se captura y se mira con el ratón) |
+| **V** | Cambiar de vista: primera persona (principal) / tercera persona (secundaria) |
 | **Ñ** | Consola del Archimago (reconfigurable) |
-| **Rueda** | Acercar / alejar la cámara |
+| **Rueda** | Acercar / alejar la cámara en tercera persona |
 | **Tab** | Pausa y grimorio de poderes |
 | **Esc** | Pausa y ajustes |
 
-La cámara elevada mantiene el pivote fijo en el mago: el cursor solo decide hacia dónde
-apuntas, no arrastra el encuadre. Con **Q/E** (o arrastrando el **botón central**) giras
-alrededor para ver la isla, **R/F** cambian la altura y la rueda acerca o aleja. En primera
-persona el mago no se dibuja y **W** avanza siempre hacia donde miras.
+La partida empieza en **primera persona**: el puntero se captura y se mira con el ratón, el mago
+no se dibuja y **W** avanza siempre hacia donde miras. La **tercera persona** es la vista
+secundaria: con **V** se pasa a ella y la cámara se coloca detrás del mago. Mantiene el pivote
+fijo en el mago: el cursor solo decide hacia dónde apuntas, no arrastra el encuadre. Con
+**Q/E** (o arrastrando el **botón central**) giras alrededor para ver la isla, **R/F** cambian
+la altura y la rueda acerca o aleja.
 
 La recogida es automática: basta con caminar sobre un cristal. Si ya llevas dos poderes, el
 nuevo sustituye al activo y el anterior cae al suelo para que puedas recuperarlo.

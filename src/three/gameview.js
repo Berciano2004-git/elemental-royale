@@ -1,4 +1,5 @@
-// Escena de partida: cámara en tercera persona, mundo, magos, hechizos y predicción local.
+// Escena de partida: cámara en primera persona (vista principal) con tercera persona
+// elevada como vista secundaria, mundo, magos, hechizos y predicción local.
 
 import * as THREE from 'three';
 import {
@@ -77,8 +78,9 @@ export class GameView {
     this.swimCineCooldown = 0;
     this.lastSnapshot = null;
     this.input = { up: false, down: false, left: false, right: false, sprint: false };
-    // Cámara en primera persona: se mira con el ratón (puntero bloqueado) y el
-    // hechizo sale hacia donde se mira, no hacia el cursor de la pantalla.
+    // Cámara en primera persona (vista principal de la partida): se mira con el
+    // ratón (puntero bloqueado) y el hechizo sale hacia donde se mira, no hacia
+    // el cursor de la pantalla. La tercera persona elevada es la vista secundaria.
     this.firstPerson = false;
     this.fpYaw = 0;
     this.fpPitch = -0.05;
@@ -336,6 +338,11 @@ export class GameView {
 
     this.buildAimMarker();
     this.buildSelfMarker();
+    // La partida empieza en primera persona; la tercera persona queda en V.
+    this.toggleFirstPerson(true);
+    const selfState = this.states.get(this.selfId);
+    this.fpYaw = selfState ? selfState.yaw : 0;
+    this.fpPitch = -0.05;
     this.camera.position.set(this.selfPred.x, 70, this.selfPred.z + 40);
     this.lastSnapshot = null;
     this.spectateId = this.selfId;
@@ -979,6 +986,12 @@ export class GameView {
       this.fpPitch = -0.06;
       this.fpBob = 0;
     } else {
+      // Al pasar a la tercera persona la cámara se coloca detrás del mago,
+      // mirando hacia donde miraba, para no perder el rumbo.
+      this.camYaw = this.fpYaw + Math.PI;
+      if (this.camYaw > Math.PI) this.camYaw -= Math.PI * 2;
+      else if (this.camYaw < -Math.PI) this.camYaw += Math.PI * 2;
+      this.camTurn = 0.45;
       document.exitPointerLock?.();
     }
     const fov = this.adminValue('camera.fov', 52) + (next ? 12 : 0);
@@ -1312,9 +1325,9 @@ export class GameView {
     this.wasSwimming = false;
     this.swimCam = 0;
     this.swimCineCooldown = 0;
+    if (this.firstPerson) this.toggleFirstPerson(false);
     this.camYaw = 0;
     this.camTurn = 0;
-    if (this.firstPerson) this.toggleFirstPerson(false);
     this.debugSignature = null;
     this.clearDebugGroup();
     this.jumpY = 0;

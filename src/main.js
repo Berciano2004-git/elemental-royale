@@ -688,6 +688,17 @@ async function startMatch(msg) {
   ui.setConnection('');
   startInputLoop();
   sendInput();
+  // La primera persona es la vista principal: se pide el ratón al entrar y, si
+  // el navegador no lo concede (la ronda empezó sin clic), se avisa de que un
+  // clic en la escena lo captura.
+  if (gameView.firstPerson) {
+    requestLookLock();
+    setTimeout(() => {
+      if (inMatch && !paused && !matchEnded && gameView.firstPerson && document.pointerLockElement !== sceneCanvas) {
+        hud.toast('Haz clic para mirar con el ratón · V cambia a tercera persona', '#8fe8ff');
+      }
+    }, 400);
+  }
 }
 
 // --------------------------------------------------------------- entrada
@@ -778,10 +789,10 @@ function toggleView() {
   const firstPerson = gameView.toggleFirstPerson();
   if (firstPerson) {
     requestLookLock();
-    hud.toast('Primera persona · V cambia la vista', '#8fe8ff');
+    hud.toast('Primera persona · V cambia a tercera persona', '#8fe8ff');
   } else {
     document.exitPointerLock?.();
-    hud.toast('Vista elevada · Q/E gira la cámara', '#8fe8ff');
+    hud.toast('Tercera persona · V vuelve a primera persona', '#8fe8ff');
   }
 }
 
