@@ -165,6 +165,70 @@ const SKIN_EYE_MASKS = [
 // atlas se considera patilla. En la hechicera se repinta como piel, porque su
 // melena tapa el cuero cabelludo y esos mechones asomaban por delante.
 const SKIN_HAIRLINE_PAD = 0.075;
+// Sonrisa pintada del mago en cada isla de la cara. La hechicera lleva labios
+// propios, así que esa línea se borra: si no, sus extremos asoman como una raya
+// oscura en las mejillas más allá de las comisuras de los labios nuevos.
+const SKIN_MOUTH_BOXES = [
+  { u0: 0.7656, u1: 0.7969, v0: 0.6465, v1: 0.6631 },
+  { u0: 0.5986, u1: 0.6123, v0: 0.8574, v1: 0.8623 },
+];
+function erasePaintedMouth(data, size) {
+  const lumaAt = (x, y) => {
+    const i = (y * size + x) * 4;
+    return (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / 255;
+  };
+  const mask = new Uint8Array(size * size);
+  let any = false;
+  for (const box of SKIN_MOUTH_BOXES) {
+    const x0 = Math.floor(box.u0 * size);
+    const x1 = Math.min(size - 1, Math.ceil(box.u1 * size));
+    const y0 = Math.floor(box.v0 * size);
+    const y1 = Math.min(size - 1, Math.ceil(box.v1 * size));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        // Solo el trazo suave de la sonrisa: el pelo oscuro del borde de la
+        // isla queda fuera para no comerse el contorno.
+        const luma = lumaAt(x, y);
+        if (luma < 0.45 || luma >= 0.67) continue;
+        mask[y * size + x] = 1;
+        any = true;
+      }
+    }
+  }
+  if (!any) return;
+  const out = new Uint8ClampedArray(data.length);
+  out.set(data);
+  const radius = Math.max(2, Math.round(size / 256));
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (!mask[y * size + x]) continue;
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let n = 0;
+      for (let dy = -radius; dy <= radius; dy++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= size) continue;
+        for (let dx = -radius; dx <= radius; dx++) {
+          const nx = x + dx;
+          if (nx < 0 || nx >= size || mask[ny * size + nx]) continue;
+          if (lumaAt(nx, ny) <= 0.68) continue;
+          const j = (ny * size + nx) * 4;
+          r += data[j];
+          g += data[j + 1];
+          b += data[j + 2];
+          n++;
+        }
+      }
+      if (!n) continue;
+      const j = (y * size + x) * 4;
+      out[j] = r / n;
+      out[j + 1] = g / n;
+      out[j + 2] = b / n;
+    }
+  }
+  data.set(out);
+}
 function tintSkinTexture(map, skinHex, hairHex, softBrows = false) {
   if (!map || !map.image || !map.image.width) return map;
   const key = `${map.uuid}:${skinHex}:${hairHex}:${softBrows ? 1 : 0}`;
@@ -180,6 +244,7 @@ function tintSkinTexture(map, skinHex, hairHex, softBrows = false) {
   context.drawImage(map.image, 0, 0, size, size);
   const image = context.getImageData(0, 0, size, size);
   const data = image.data;
+  if (softBrows) erasePaintedMouth(data, size);
   const hex = /^#[0-9a-f]{6}$/i.test(skinHex) ? skinHex : '#f2c7a0';
   const tr = parseInt(hex.slice(1, 3), 16);
   const tg = parseInt(hex.slice(3, 5), 16);

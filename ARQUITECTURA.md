@@ -688,7 +688,9 @@ justo por delante de la piel (`LIP_LIFT = 0,002`, un despegue mínimo para que l
 en la zancada de correr); el labio superior lleva arco de Cupido y el inferior es más lleno en el
 centro. Llevan color fijo sin luces (más un leve sombreado por vértice: arriba y en las comisuras más
 oscuro) para que la sombra del ala o de la nariz no deje el labio de arriba negro, y las comisuras
-quedan pegadas a la mejilla. Los gorros se ajustan con `fitHatToHead`: la abertura se iguala al ancho
+quedan pegadas a la mejilla. La sonrisa pintada del mago en el atlas se borra en la hechicera
+(`erasePaintedMouth`: se rellena con el tono de piel de alrededor) para que sus extremos no asomen
+como una raya oscura en las mejillas más allá de los labios nuevos. Los gorros se ajustan con `fitHatToHead`: la abertura se iguala al ancho
 de la melena a la altura del apoyo (`hairBoundsAt`), no al ancho máximo; los que cubren la coronilla
 apoyan a 0,19 (borde del flequillo, con el anillo de pelo de 0,19 recogido) y los abiertos a 0,235,
 así que asoman solo unos dedos de pelo y no un rodillo. Sobre el mismo esqueleto lleva una falda cerrada en A
