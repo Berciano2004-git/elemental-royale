@@ -8,7 +8,7 @@ export const BIOME_NAMES = ['water', 'beach', 'desert', 'grass', 'forest', 'high
 // Humedad aproximada por bioma: el render la usa para mezclar los dos tonos.
 const BIOME_MOISTURE = [0.5, 0.55, 0.22, 0.5, 0.74, 0.44, 0.4, 0.4];
 
-export function createBakedWorld(meta, heights, biomes, colors = null) {
+export function createBakedWorld(meta, heights, biomes, colors = null, circlesRaw = null) {
   const size = meta.size;
   const halfSize = size / 2;
   const cells = meta.cells;
@@ -18,6 +18,32 @@ export function createBakedWorld(meta, heights, biomes, colors = null) {
   const maxSlope = meta.maxSlope ?? 0.62;
   const colliders = meta.colisiones || [];
   const spawns = meta.apariciones || [];
+  // Circulos de colision de las estructuras del mapa importado ([x, z, r]...).
+  // Van en una rejilla espacial: son miles y no se pueden recorrer en cada paso.
+  const circles = circlesRaw && circlesRaw.length >= 3 ? circlesRaw : null;
+  const circleCount = circles ? Math.floor(circles.length / 3) : 0;
+  const CG = 32;
+  const CGN = circleCount ? Math.ceil(size / CG) : 0;
+  const circleGrid = circleCount ? new Map() : null;
+  if (circleGrid) {
+    for (let i = 0; i < circleCount; i++) {
+      const cx = circles[i * 3];
+      const cz = circles[i * 3 + 1];
+      const r = Math.min(40, circles[i * 3 + 2]) + 4;
+      const x0 = Math.max(0, Math.floor((cx - r + halfSize) / CG));
+      const x1 = Math.min(CGN - 1, Math.floor((cx + r + halfSize) / CG));
+      const z0 = Math.max(0, Math.floor((cz - r + halfSize) / CG));
+      const z1 = Math.min(CGN - 1, Math.floor((cz + r + halfSize) / CG));
+      for (let gz = z0; gz <= z1; gz++) {
+        for (let gx = x0; gx <= x1; gx++) {
+          const k = gz * CGN + gx;
+          let list = circleGrid.get(k);
+          if (!list) circleGrid.set(k, (list = []));
+          list.push(i);
+        }
+      }
+    }
+  }
 
   function rawHeight(ix, iz) {
     const x = ix < 0 ? 0 : ix >= cells ? cells - 1 : ix;
@@ -112,6 +138,23 @@ export function createBakedWorld(meta, heights, biomes, colors = null) {
       const hz = (c.hz || 4) + radius * 0.6;
       if (Math.abs(lx) < hx && Math.abs(lz) < hz) return true;
     }
+    if (circleGrid) {
+      const gx = Math.floor((x + halfSize) / CG);
+      const gz = Math.floor((z + halfSize) / CG);
+      if (gx >= 0 && gz >= 0 && gx < CGN && gz < CGN) {
+        const list = circleGrid.get(gz * CGN + gx);
+        if (list) {
+          const pad = radius * 0.6;
+          for (let k = 0; k < list.length; k++) {
+            const i = list[k] * 3;
+            const dx = x - circles[i];
+            const dz = z - circles[i + 1];
+            const rr = circles[i + 2] + pad;
+            if (dx * dx + dz * dz < rr * rr) return true;
+          }
+        }
+      }
+    }
     return false;
   }
 
@@ -170,6 +213,7 @@ export function createBakedWorld(meta, heights, biomes, colors = null) {
   return {
     baked: true,
     hasColors: !!colors,
+    hasCircles: circleCount > 0,
     mapId: meta.id || null,
     name: meta.name || meta.id || 'Mapa',
     size,

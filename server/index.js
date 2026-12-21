@@ -155,11 +155,15 @@ const reconnectGrace = Number(process.env.RECONNECT_GRACE);
 // Detrás del host (Fly, Render, Railway) la IP real llega en X-Forwarded-For. Si
 // el servidor se expone directo, TRUST_PROXY=0 evita que se pueda falsear.
 const trustProxy = process.env.TRUST_PROXY === '0' ? false : prod || process.env.TRUST_PROXY === '1';
+// El Mapa de Aventura es el mapa principal del juego. MAPA=proc (o MAPA=none)
+// vuelve al generador procedural, y MAPA=<id> elige otro mapa horneado.
+const mapaEnv = process.env.MAPA;
+const mapaPorDefecto = mapaEnv === undefined ? 'aventura' : /^(proc|procedural|none|0)$/i.test(mapaEnv) ? undefined : mapaEnv;
 const game = createGame(wss, {
   admin: adminTools,
   graceSeconds: Number.isFinite(reconnectGrace) && reconnectGrace > 0 ? reconnectGrace : undefined,
   trustProxy,
-  mapa: process.env.MAPA || undefined,
+  mapa: mapaPorDefecto,
 });
 
 server.on('upgrade', (req, socket, head) => {
@@ -210,7 +214,7 @@ server.listen(port, '0.0.0.0', () => {
     for (const extra of lan.slice(1)) console.log(`           http://${extra}:${port}  (otra interfaz)`);
   }
   console.log(`  Modo:    ${prod ? 'producción (dist/)' : 'desarrollo (Vite)'}`);
-  console.log(`  Mapa:    ${process.env.MAPA ? `${process.env.MAPA} (horneado)` : 'procedural (semilla por partida)'}`);
+  console.log(`  Mapa:    ${mapaPorDefecto ? `${mapaPorDefecto} (horneado)` : 'procedural (semilla por partida)'}`);
   console.log('');
 });
 

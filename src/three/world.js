@@ -186,9 +186,11 @@ export class WorldView {
     this.sampleAt = (x, z) =>
       worldData.sampleAt ? worldData.sampleAt(x, z) : terrainSample(x, z, this.seed);
     this.landmarks = [];
+    this.propBlocks = [];
     this.storm = { cx: 0, cz: 0, r: this.size * 0.73, next: null };
     this.stormTarget = { cx: 0, cz: 0, r: this.size * 0.73, next: null };
     this.buildTerrain();
+    this.buildMapObjects();
     this.buildStructures();
     this.buildWater();
     this.buildSky();
@@ -212,7 +214,7 @@ export class WorldView {
     const base = this.quality === 'low' ? 96 : this.quality === 'high' ? 190 : 140;
     // Un mapa importado con color exacto merece más detalle: el tope normal se
     // queda en triángulos de 25 m y se pierden los caminos y las vetas.
-    const tope = this.worldData.hasColors ? 448 : 320;
+    const tope = this.worldData.hasColors ? 640 : 320;
     const segments = Math.min(tope, Math.round(base * (this.size / WORLD_SIZE)));
     const geo = new THREE.PlaneGeometry(this.size, this.size, segments, segments);
     geo.rotateX(-Math.PI / 2);
@@ -265,6 +267,132 @@ export class WorldView {
     this.terrain = new THREE.Mesh(geo, material);
     this.terrain.receiveShadow = false;
     this.group.add(this.terrain);
+  }
+
+  // Lugares, puentes y vegetación de un mapa importado: la geometría sale del
+  // documento original y viaja en estructuras.bin + estructuras.json.
+  buildMapObjects() {
+    const data = this.worldData.estructuras;
+    if (!data || !data.desc || !data.bin) return;
+    const { desc, bin } = data;
+    const base = data.base || document.baseURI;
+
+    const stdMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x0c0c0c, shininess: 10, flatShading: true });
+    const folMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x000000, shininess: 2, side: THREE.DoubleSide, flatShading: true });
+    const basicMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    // Las mallas no traen atributo normal: sin flatShading el cristal (la estrella
+    // de Ciudad Estelar, por ejemplo) no se ilumina y se ve negro.
+    const cryMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0xcccccc, shininess: 80, emissive: 0x0c1218, flatShading: true });
+    const mats = { std: stdMat, fol: folMat, basic: basicMat, cry: cryMat };
+
+    // Posición cuantizada (Int16 normalizado) y color sRGB en bytes que se pasan
+    // a lineal. Las caras son planas como en el documento: sin atributo normal.
+    const buildMesh = (entry, material) => {
+      const pos = new Int16Array(bin, entry.po, entry.v * 3);
+      const colSrc = new Uint8Array(bin, entry.co, entry.v * 3);
+      const col = new Float32Array(entry.v * 3);
+      for (let i = 0; i < entry.v * 3; i++) {
+        const c = colSrc[i] / 255;
+        col[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      }
+      const idx = entry.it === 'u16'
+        ? new Uint16Array(bin, entry.io, entry.tri * 3)
+        : new Uint32Array(bin, entry.io, entry.tri * 3);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3, true));
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.setIndex(new THREE.BufferAttribute(idx, 1));
+      g.computeBoundingSphere();
+      return new THREE.Mesh(g, material);
+    };
+    const addItem = (item) => {
+      for (const role in item.roles) {
+        const entry = item.roles[role];
+        const mesh = buildMesh(entry, mats[role] || stdMat);
+        mesh.position.set(item.x, item.y, item.z);
+        if (item.ry) mesh.rotation.y = item.ry;
+        mesh.scale.setScalar(entry.q * 32767 * item.sc);
+        this.group.add(mesh);
+      }
+    };
+    for (const item of desc.landmarks || []) addItem(item);
+    for (const item of desc.bridges || []) addItem(item);
+
+    // Árboles, arbustos, rocas y cactus: instanciados por bloques de 500 m para
+    // poder ocultar los bloques lejanos (el documento también los corta lejos).
+    const f32 = (off, count) => new Float32Array(bin, off, count);
+    const trunkGeo = {};
+    const leafGeo = {};
+    for (const k in desc.trunks || {}) {
+      const e = desc.trunks[k];
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(f32(e.po, e.v * 3), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(f32(e.no, e.v * 3), 3));
+      g.setAttribute('color', new THREE.BufferAttribute(f32(e.co, e.v * 3), 3));
+      g.computeBoundingSphere();
+      trunkGeo[k] = g;
+    }
+    for (const k in desc.leaves || {}) {
+      const e = desc.leaves[k];
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(f32(e.po, e.v * 3), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(f32(e.no, e.v * 3), 3));
+      g.setAttribute('color', new THREE.BufferAttribute(f32(e.co, e.v * 3), 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(f32(e.uo, e.v * 2), 2));
+      g.computeBoundingSphere();
+      leafGeo[k] = g;
+    }
+    const texLoader = new THREE.TextureLoader();
+    const leafMats = {};
+    for (const name of desc.tex || []) {
+      const mat = new THREE.MeshPhongMaterial({
+        vertexColors: true,
+        specular: 0x000000,
+        shininess: 1,
+        side: THREE.DoubleSide,
+        alphaTest: name === 'pine' ? 0.32 : 0.5,
+      });
+      texLoader.load(new URL(`tex/${name}.png`, base).href, (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        mat.map = tex;
+        mat.needsUpdate = true;
+      });
+      leafMats[name] = mat;
+    }
+    if (leafMats.oak && !leafMats.bush) leafMats.bush = leafMats.oak;
+    const trunkMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x080808, shininess: 8 });
+
+    const dummy = new THREE.Object3D();
+    const tint = new THREE.Color();
+    for (const blk of desc.blocks || []) {
+      const grp = new THREE.Group();
+      for (const key in blk.items) {
+        const it = blk.items[key];
+        const arr = f32(it.off, it.n * 8);
+        const mk = (geom, mat) => {
+          const im = new THREE.InstancedMesh(geom, mat, it.n);
+          for (let i = 0; i < it.n; i++) {
+            const o = i * 8;
+            dummy.position.set(arr[o], arr[o + 1], arr[o + 2]);
+            dummy.rotation.set(0, arr[o + 3], 0);
+            dummy.scale.setScalar(arr[o + 4]);
+            dummy.updateMatrix();
+            im.setMatrixAt(i, dummy.matrix);
+            tint.setRGB(arr[o + 5], arr[o + 6], arr[o + 7]);
+            im.setColorAt(i, tint);
+          }
+          im.instanceMatrix.needsUpdate = true;
+          if (im.instanceColor) im.instanceColor.needsUpdate = true;
+          im.frustumCulled = false;
+          return im;
+        };
+        if (trunkGeo[key]) grp.add(mk(trunkGeo[key], trunkMat));
+        if (leafGeo[key] && leafMats[key]) grp.add(mk(leafGeo[key], leafMats[key]));
+      }
+      grp.visible = false;
+      this.group.add(grp);
+      this.propBlocks.push({ group: grp, x: blk.cx, z: blk.cz });
+    }
   }
 
   // Torres y muros de un mapa importado: se dibujan con la misma paleta de
@@ -573,6 +701,17 @@ export class WorldView {
   }
 
   update(dt, time, camera = null) {
+    if (this.propBlocks.length && camera) {
+      // La vegetación solo se dibuja en los bloques cercanos a la cámara, como
+      // el LOD de props del documento original.
+      const cx = camera.position.x;
+      const cz = camera.position.z;
+      for (const b of this.propBlocks) {
+        const dx = b.x - cx;
+        const dz = b.z - cz;
+        b.group.visible = dx * dx + dz * dz < 950 * 950;
+      }
+    }
     if (this.waterMaterial) this.waterMaterial.uniforms.uTime.value = time;
     if (this.stormMaterial) this.stormMaterial.uniforms.uTime.value = time;
     // La cúpula sigue a la cámara: si se queda centrada en el mapa, al caminar

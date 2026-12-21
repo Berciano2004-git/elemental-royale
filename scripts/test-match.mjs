@@ -223,7 +223,7 @@ async function main() {
     const effectsBefore = (latest.zones || []).length + (latest.projs || []).length;
     let sawComboFx = false;
     const watchFx = setInterval(() => {
-      if ((latest.fx || []).some((f) => f && f.k === 'combo' && f.i === s.id)) sawComboFx = true;
+      if ((latest.fx || []).some((f) => f && f.k === 'combo' && f.i === s.i)) sawComboFx = true;
     }, 40);
     send('combo', { ax: s.x + 120, az: s.z + 40 });
     await wait(400);

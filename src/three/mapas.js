@@ -1,4 +1,5 @@
-// Carga en el navegador un mapa horneado: meta.json + terreno.bin.
+// Carga en el navegador un mapa horneado: meta.json + terreno.bin (+ colores,
+// círculos de colisión y estructuras si el mapa los trae).
 // Se cachea por id: en una misma sesión, todas las partidas del mismo mapa
 // reutilizan los bytes ya descargados.
 
@@ -46,7 +47,33 @@ export async function cargarMapa(id) {
     colors = new Uint8Array(colorBin);
   }
 
-  const world = createBakedWorld(meta, heights, biomes, colors);
+  // Círculos de colisión de las estructuras ([x, z, r] en Float32).
+  let circles = null;
+  if (meta.circulos) {
+    const circleUrl = new URL(`maps/${id}/circulos.bin?v=${ver}`, document.baseURI).href;
+    const circleRes = await fetch(circleUrl);
+    if (circleRes.ok) {
+      const circleBin = await circleRes.arrayBuffer();
+      if (circleBin.byteLength % 12 === 0) circles = new Float32Array(circleBin);
+    }
+  }
+
+  // Geometría de lugares, puentes y vegetación (documento original).
+  let estructuras = null;
+  if (meta.estructuras) {
+    const eUrl = new URL(`maps/${id}/estructuras.json?v=${ver}`, document.baseURI).href;
+    const eRes = await fetch(eUrl);
+    if (!eRes.ok) throw new Error(`No se pudieron cargar las estructuras de «${id}» (${eRes.status})`);
+    const desc = await eRes.json();
+    const eBinUrl = new URL(`maps/${id}/estructuras.bin?v=${ver}`, document.baseURI).href;
+    const eBinRes = await fetch(eBinUrl);
+    if (!eBinRes.ok) throw new Error(`No se pudo cargar la geometría de «${id}» (${eBinRes.status})`);
+    const eBin = await eBinRes.arrayBuffer();
+    estructuras = { desc, bin: eBin, base: new URL(`maps/${id}/`, document.baseURI).href };
+  }
+
+  const world = createBakedWorld(meta, heights, biomes, colors, circles);
+  world.estructuras = estructuras;
   cache.set(id, world);
   return world;
 }

@@ -51,7 +51,19 @@ export function loadBakedMap(id, base = root) {
     colors = new Uint8Array(colorBuffer);
   }
 
-  const world = createBakedWorld(meta, heights, biomes, colors);
+  // Circulos de colision de las estructuras del mapa importado.
+  let circles = null;
+  if (meta.circulos) {
+    const circlePath = path.join(dir, 'circulos.bin');
+    if (fs.existsSync(circlePath)) {
+      const circleBuffer = fs.readFileSync(circlePath);
+      if (circleBuffer.length % 12 === 0) {
+        circles = new Float32Array(circleBuffer.buffer.slice(circleBuffer.byteOffset, circleBuffer.byteOffset + circleBuffer.length));
+      }
+    }
+  }
+
+  const world = createBakedWorld(meta, heights, biomes, colors, circles);
   cache.set(id, world);
   return world;
 }

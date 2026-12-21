@@ -1,8 +1,9 @@
 # ✦ Elemental Royale
 
-Battle royale 3D de magia elemental para navegador. Diez pequeños magos caen en una isla
-procedimental, recogen cristales de poder en lugar de armas, combinan elementos y luchan por
-ser el último mago en pie mientras una tormenta arcana cierra el círculo.
+Battle royale 3D de magia elemental para navegador. Diez pequeños magos caen en la isla del
+Mapa de Aventura (8 × 8 km, el mapa principal del juego), recogen cristales de poder en lugar
+de armas, combinan elementos y luchan por ser el último mago en pie mientras una tormenta
+arcana cierra el círculo.
 
 - Motor: **Three.js** (WebGL) con estética low-poly; el mago es un modelo con esqueleto y
   animaciones y el resto del arte se genera por código.
@@ -164,7 +165,13 @@ círculo antes del impacto.
 
 ## 🗺️ El mundo
 
-Cada partida genera una isla distinta a partir de una semilla:
+El mapa principal es el **Mapa de Aventura** (`assets/maps/aventura/`): una isla fija de
+8 × 8 km con costa, cordilleras, volcán, desierto, pantano, río y los 34 lugares, 6 puentes
+y la vegetación del documento original. La tormenta, el botín y los puntos de aparición se
+reparten por esa isla en cada partida.
+
+El servidor arranca con `aventura` por defecto. Con `MAPA=proc npm run dev` se juega la isla
+procedural de siempre, que cada partida genera distinta a partir de una semilla:
 
 - **Bosque verde** con robles, pinos, arbustos y mucha cobertura.
 - **Costas y mar** con olas animadas, playas y palmeras; se puede vadear la orilla y nadar
@@ -183,31 +190,41 @@ Cada partida genera una isla distinta a partir de una semilla:
 
 ### Mapas importados
 
-El mapa procedural es el de siempre, pero el juego también puede jugar sobre un mapa
-horneado. El horneado convierte el mapa en archivos pequeños que comparten servidor y
-cliente, así que nadie carga el modelo original ni el servidor necesita el motor 3D:
+El juego puede jugar sobre cualquier mapa horneado. El horneado convierte el mapa en
+archivos pequeños que comparten servidor y cliente, así que nadie carga el modelo original ni
+el servidor necesita el motor 3D:
 
 ```bash
 npm run mapa:hornear                      # mapa de prueba sintético de 8 × 8 km
 npm run mapa:hornear -- --fuente=alturas.png --tamano=8000 --salida=assets/maps/mi-mapa
 MAPA=test-8km npm run dev                 # arranca el juego con ese mapa
-MAPA=aventura npm run dev                 # arranca el juego en la isla de Aventura
+MAPA=proc npm run dev                     # vuelve al mapa procedural de siempre
 ```
 
-La isla `assets/maps/aventura/` sale directamente del documento «Mapa de Aventura»: sus
-alturas y sus colores por celda se extraen ejecutando el código de ese documento en un
-navegador, así que es la misma isla de 8 × 8 km (costa, cordilleras, volcán con ceniza y
-vetas de lava, desierto de dunas, pantano, río con lagos, arroyo de montaña, plazas y
-caminos de sus 20 lugares). Los colores exactos viajan en `colores.bin` (RGB lineal por
-celda) y los usan tal cual el terreno del juego y su minimapa. Esa carpeta no la genera el
-horneado normal: son archivos ya hechos. Solo hornea el terreno y sus colores: los
-edificios, árboles y decorados de ese documento no se dibujan en el juego.
+La isla `assets/maps/aventura/` sale directamente del documento «Mapa de Aventura»: se
+extrajeron ejecutando el código de ese documento en un navegador. Sus alturas y colores por
+celda están en `terreno.bin` y `colores.bin` (RGB lineal por celda), y el terreno y el
+minimapa los usan tal cual. Las estructuras están en `estructuras.bin` y `estructuras.json`:
+
+- **34 lugares**: los 14 edificados del documento (aldea, Ciudad Estelar, Yggdrasil, Arena
+  Antigua, Templo, volcán, ruinas, etc.) y los 20 puntos de interés de `genPOIs()`.
+- **6 puentes** y **215.488 instancias** de árboles, arbustos, rocas y cactus, repartidas en
+  225 bloques de 500 m; las texturas de hojas están en `tex/`.
+- **Colisiones**: `circulos.bin` guarda los 24.800 círculos de colisión de los lugares, que
+  usan el cliente y el servidor.
+- `meta.json` incluye las 48 apariciones, la tormenta y el minimapa (`minimapa.png`).
+
+Esa carpeta no la genera el horneado normal: son archivos ya hechos. El juego dibuja los
+lugares con sus materiales (piedra, follaje, cristales y ventanas), oculta la vegetación a
+más de 950 m de la cámara y simplifica las mallas grandes para que quepa en 13 MB. No se
+portan el agua, el cielo, la hierba, las llamas animadas ni los efectos del documento
+original: el juego pone su propio agua, cielo y tormenta.
 
 Cada mapa deja en `assets/maps/<id>/` la rejilla de alturas y biomas (`terreno.bin`), si
-trae color exacto (`colores.bin`), las colisiones y los puntos de aparición (`meta.json`) y
-el minimapa (`minimapa.png`). La
-tormenta, los puntos de aparición y la densidad de botín se escalan solos con el tamaño
-del mapa, y el minimapa del HUD se dibuja a esa misma escala.
+trae color exacto (`colores.bin`), las estructuras (`estructuras.bin` y `.json`, opcional), las
+colisiones (`circulos.bin`, opcional), los apariciones (`meta.json`) y el minimapa
+(`minimapa.png`). La tormenta, los puntos de aparición y la densidad de botín se escalan
+solos con el tamaño del mapa, y el minimapa del HUD se dibuja a esa misma escala.
 
 ---
 
@@ -373,7 +390,7 @@ src/admin/config.js      esquema, límites, perfiles y validación del panel
 src/admin/panel.js       interfaz, pestañas, presets e import/export
 src/admin/admin.css      estética del panel y overlay de depuración
 src/three/wizard.js      mago animado (GLB) y cosméticos colgados de los huesos
-src/three/world.js       terreno, agua, vegetación, botín y tormenta
+src/three/world.js       terreno, agua, vegetación, estructuras, botín y tormenta
 src/three/effects.js     partículas, proyectiles y zonas de hechizo
 src/three/gameview.js    cámara, predicción, instancias y render de partida
 server/index.js          HTTP + Vite (desarrollo) o dist/ (producción) + WebSocket
