@@ -92,15 +92,17 @@ function makeHand(material, { grip = false, mirror = false, scale = 1 } = {}) {
     // En el puño cada dedo cierra un poco distinto: no es una fila de tubos.
     // Abiertos se curvan más hacia el meñique: la mano hace cuenco.
     const cup = grip ? 0 : def.curl;
+    // Abiertos, cada falange se curva hacia la palma y el meñique cierra algo
+    // más que el índice: cuenco suave, no dedos rectos como un rastrillo.
     const bends = grip
       ? [1.02 + i * 0.03, 1.08 - i * 0.02, 0.88 - i * 0.03]
-      : [0.18 + cup, 0.42 + cup, 0.34 + cup * 0.5];
+      : [0.72 + cup * 0.35, 1.02 + cup * 0.9, 0.62 + cup * 0.5];
     group.add(
       finger(material, {
         x: def.x * side,
         y: 0.04,
         z: 0.004,
-        spread: (grip ? def.spread * 0.15 : def.spread) * side,
+        spread: (grip ? def.spread * 0.15 : def.spread * 0.72) * side,
         bends,
         lengths: def.lengths,
         radius: def.radius,
@@ -109,16 +111,16 @@ function makeHand(material, { grip = false, mirror = false, scale = 1 } = {}) {
     );
   }
 
-  // Pulgar: en el puño cruza por delante del asta; abierto sale hacia fuera y
-  // algo más abajo que los demás dedos.
+  // Pulgar: en el puño cruza por delante del asta; abierto acompaña al índice
+  // algo separado y curvado hacia la palma, sin abrirse en cruz.
   group.add(
     finger(material, {
       x: -0.031 * side,
-      y: grip ? -0.002 : -0.014,
-      z: grip ? 0.016 : 0.008,
-      spread: (grip ? -0.85 : 0.86) * side,
-      tiltX: grip ? 0.34 : 0.1,
-      bends: grip ? [0.55, 0.88, 0.64] : [0.18, 0.32, 0.24],
+      y: grip ? -0.002 : -0.004,
+      z: grip ? 0.016 : 0.014,
+      spread: (grip ? -0.85 : 0.24) * side,
+      tiltX: grip ? 0.34 : 0.35,
+      bends: grip ? [0.55, 0.88, 0.64] : [0.55, 0.78, 0.5],
       lengths: [0.029, 0.023, 0.016],
       radius: 0.0103,
       scale,
@@ -225,9 +227,9 @@ export class Viewmodel {
     // flota encima. Los dedos apuntan hacia delante y algo hacia arriba, no a
     // la cara, para que la mano se lea entera desde el borde inferior.
     const leftScale = 0.82;
-    const wristL = new THREE.Vector3(-0.215, -0.16, -0.46);
-    const palmNormalL = new THREE.Vector3(0.2, 0.72, 0.66).normalize();
-    const fwdL = new THREE.Vector3(-0.2, 0.36, -0.91).normalize();
+    const wristL = new THREE.Vector3(-0.195, -0.155, -0.46);
+    const palmNormalL = new THREE.Vector3(0.16, 0.84, 0.52).normalize();
+    const fwdL = new THREE.Vector3(-0.18, 0.24, -0.95).normalize();
     fwdL.addScaledVector(palmNormalL, -fwdL.dot(palmNormalL)).normalize();
     const xL = new THREE.Vector3().crossVectors(fwdL, palmNormalL).normalize();
     const qL = handBasis(xL, palmNormalL);
