@@ -277,12 +277,15 @@ export class WorldView {
     const { desc, bin } = data;
     const base = data.base || document.baseURI;
 
-    const stdMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x0c0c0c, shininess: 10, flatShading: true });
+    // Las mallas del documento son láminas sin caras traseras: con FrontSide se
+    // veían huecos, paredes negras desde dentro y figuras como hojas sueltas.
+    // DoubleSide las cierra visualmente para que cada estructura se lea maciza.
+    const stdMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x0c0c0c, shininess: 10, side: THREE.DoubleSide, flatShading: true });
     const folMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x000000, shininess: 2, side: THREE.DoubleSide, flatShading: true });
-    const basicMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    const basicMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
     // Las mallas no traen atributo normal: sin flatShading el cristal (la estrella
     // de Ciudad Estelar, por ejemplo) no se ilumina y se ve negro.
-    const cryMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0xcccccc, shininess: 80, emissive: 0x0c1218, flatShading: true });
+    const cryMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0xcccccc, shininess: 80, emissive: 0x0c1218, side: THREE.DoubleSide, flatShading: true });
     const mats = { std: stdMat, fol: folMat, basic: basicMat, cry: cryMat };
 
     // Posición cuantizada (Int16 normalizado) y color sRGB en bytes que se pasan

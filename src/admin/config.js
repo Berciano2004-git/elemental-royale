@@ -205,7 +205,7 @@ export const GROUPS = [
         id: 'camera-main',
         title: 'Seguimiento',
         params: [
-          num('camera.distance', 'Distancia de seguimiento', 30, 12, 100, 0.5, {
+          num('camera.distance', 'Distancia de seguimiento', 12, 5, 45, 0.5, {
             unit: 'u',
             hint: 'La rueda del ratón modifica este valor; queda limitado por la distancia mínima y máxima.',
           }),
@@ -218,8 +218,8 @@ export const GROUPS = [
           }),
           num('camera.follow', 'Velocidad de seguimiento', 7, 1, 25, 0.5, { unit: '/s' }),
           num('camera.smooth', 'Suavidad del movimiento', 10, 1, 30, 0.5, { unit: '/s' }),
-          num('camera.minDistance', 'Distancia mínima', 18, 8, 40, 0.5, { unit: 'u' }),
-          num('camera.maxDistance', 'Distancia máxima', 60, 30, 100, 0.5, { unit: 'u' }),
+          num('camera.minDistance', 'Distancia mínima', 7, 3, 20, 0.5, { unit: 'u' }),
+          num('camera.maxDistance', 'Distancia máxima', 22, 10, 45, 0.5, { unit: 'u' }),
           toggle('camera.collision', 'Evitar geometría y suelo', true),
         ],
         actions: ['resetCamera'],
@@ -275,8 +275,8 @@ export const GROUPS = [
             kind: 'readout',
             get: () => 'Pendiente y agua',
           },
-          num('physics.capsuleRadius', 'Radio de colisión', 2.1, 0.8, 4.5, 0.05, { unit: 'u', sync: true }),
-          num('physics.capsuleHeight', 'Altura de la cápsula', 3.2, 1, 8, 0.1, {
+          num('physics.capsuleRadius', 'Radio de colisión', 0.65, 0.25, 2, 0.05, { unit: 'u', sync: true }),
+          num('physics.capsuleHeight', 'Altura de la cápsula', 1.1, 0.4, 4, 0.05, {
             unit: 'u',
             hint: 'Se usa para la visualización de depuración; el juego no resuelve colisión vertical.',
           }),

@@ -1,7 +1,11 @@
 // Vista previa 3D del mago para menús y personalización.
 
 import * as THREE from 'three';
-import { createWizard } from './three/wizard.js';
+import { createWizard, MODEL_SCALE } from './three/wizard.js';
+
+// El taller se encuadró para el mago de antes (escala 1,62): se compensa para
+// que el menú siga viéndose igual aunque en el mundo el mago sea más pequeño.
+const PREVIEW_SCALE = 0.95 * (1.62 / MODEL_SCALE);
 
 export function createWizardPreview() {
   const canvas = document.createElement('canvas');
@@ -89,7 +93,7 @@ export function createWizardPreview() {
       wizard.dispose();
     }
     wizard = createWizard(look);
-    wizard.group.scale.setScalar(0.95);
+    wizard.group.scale.setScalar(PREVIEW_SCALE);
     scene.add(wizard.group);
     if (adminValues) wizard.applyAdmin(adminValues);
     if (elementColor) wizard.setElement(elementColor);

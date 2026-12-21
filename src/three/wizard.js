@@ -8,7 +8,9 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { createGripFist } from './fist.js';
 
 const MODEL_URL = `${import.meta.env.BASE_URL}models/mago.glb`;
-const MODEL_SCALE = 1.62;
+// El modelo mide 4,5 unidades: con esta escala el mago queda en 2,2 u de alto,
+// más o menos la cuarta parte de un árbol del mapa (6–11 u).
+export const MODEL_SCALE = 0.49;
 const HAT_SCALE = 0.35;
 // La cabeza mide 0,36 de radio en las unidades de los gorros. Cada pieza baja
 // su escala para apoyar el borde en el cráneo en vez de flotar: las capuchas
@@ -3409,7 +3411,7 @@ export function createWizard(look) {
       return castTimer > 0 ? 1 - Math.min(1, castTimer / CAST_DURATION) : 0;
     },
     get height() {
-      return 4.5 * group.scale.y + rig.position.y;
+      return 4.5 * MODEL_SCALE * group.scale.y + rig.position.y * group.scale.y;
     },
     get bones() {
       return bones;

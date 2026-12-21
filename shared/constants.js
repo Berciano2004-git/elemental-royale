@@ -14,7 +14,9 @@ export const MAX_STAMINA = 100;
 // Velocidad punta al caminar. Se sube despacio (ver stepMotion): el mago pesa,
 // arranca y frena con inercia en vez de cambiar de dirección al instante.
 export const PLAYER_SPEED = 64;
-export const PLAYER_RADIUS = 2.1;
+// El mago mide unos 2,2 u de alto (un árbol mediano mide 4 veces eso), así que
+// su radio de colisión también es pequeño.
+export const PLAYER_RADIUS = 0.65;
 export const MATCH_PLAYERS = 10;
 // Tope de duración de una partida. Con el ritmo de tormenta por defecto la
 // final llega antes; el tope solo evita rondas eternas si nadie se encuentra.
@@ -32,14 +34,15 @@ export const LOBBY_TIME = 15;
 
 // Ritmo por defecto, ya pausado: la tormenta da tiempo a explorar y a pelear
 // sin que la partida se resuelva en el primer minuto. El ritmo se puede ajustar
-// por sala (ver ROOM_STORM_PACES).
+// por sala (ver ROOM_STORM_PACES). Los tiempos van un 60 % más lentos que antes
+// para que una partida en el mapa de 8 km dé tiempo a recorrerlo.
 export const STORM_PHASES = [
-  { wait: 60, shrink: 38, radius: 1000, dps: 3 },
-  { wait: 40, shrink: 32, radius: 720, dps: 5 },
-  { wait: 32, shrink: 26, radius: 470, dps: 8 },
-  { wait: 27, shrink: 21, radius: 290, dps: 12 },
-  { wait: 21, shrink: 17, radius: 150, dps: 16 },
-  { wait: 16, shrink: 12, radius: 60, dps: 24 },
+  { wait: 96, shrink: 61, radius: 1000, dps: 3 },
+  { wait: 64, shrink: 51, radius: 720, dps: 5 },
+  { wait: 51, shrink: 42, radius: 470, dps: 8 },
+  { wait: 43, shrink: 34, radius: 290, dps: 12 },
+  { wait: 34, shrink: 27, radius: 150, dps: 16 },
+  { wait: 26, shrink: 19, radius: 60, dps: 24 },
 ];
 
 // ------------------------------------------------------------------ reglas de sala

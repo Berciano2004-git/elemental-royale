@@ -63,7 +63,26 @@ export function loadBakedMap(id, base = root) {
     }
   }
 
-  const world = createBakedWorld(meta, heights, biomes, colors, circles);
+  // Pisos transitables de las estructuras (escalones, terrazas, puentes).
+  let floors = null;
+  if (meta.pisos) {
+    const pJsonPath = path.join(dir, 'pisos.json');
+    const pBinPath = path.join(dir, 'pisos.bin');
+    if (fs.existsSync(pJsonPath) && fs.existsSync(pBinPath)) {
+      const desc = JSON.parse(fs.readFileSync(pJsonPath, 'utf8'));
+      const pBuffer = fs.readFileSync(pBinPath);
+      const pAligned = pBuffer.buffer.slice(pBuffer.byteOffset, pBuffer.byteOffset + pBuffer.length);
+      floors = {
+        ...desc,
+        patches: (desc.patches || []).map((p) => ({
+          ...p,
+          data: new Int16Array(pAligned, p.off, p.w * p.h),
+        })),
+      };
+    }
+  }
+
+  const world = createBakedWorld(meta, heights, biomes, colors, circles, floors);
   cache.set(id, world);
   return world;
 }

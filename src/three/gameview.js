@@ -15,7 +15,7 @@ import { createWorld } from '../../shared/worldgen.js';
 import { cargarMapa } from './mapas.js';
 import { WorldView } from './world.js';
 import { EffectsView } from './effects.js';
-import { createWizard } from './wizard.js';
+import { createWizard, MODEL_SCALE } from './wizard.js';
 import { Viewmodel } from './viewmodel.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -1026,11 +1026,12 @@ export class GameView {
       const scale = this.characterScaleY();
       // Nadando el ojo se queda justo por encima de la superficie, no a dos
       // metros bajo el agua.
-      const swimEye = Math.max(groundY + 2.9 * scale, this.worldData.waterSurface + 1.0 * scale);
-      const eye = new THREE.Vector3(this.selfPred.x, (this.swimming ? swimEye : groundY + 2.9 * scale) + this.jumpY, this.selfPred.z);
+      const eyeBase = 2.9 * MODEL_SCALE * scale;
+      const swimEye = Math.max(groundY + eyeBase, this.worldData.waterSurface + 1.0 * MODEL_SCALE * scale);
+      const eye = new THREE.Vector3(this.selfPred.x, (this.swimming ? swimEye : groundY + eyeBase) + this.jumpY, this.selfPred.z);
       if (this.selfMoving && !this.frozen) {
         this.fpBob += dt * (this.swimming ? 3.4 : 9.5);
-        eye.y += Math.sin(this.fpBob) * (this.swimming ? 0.08 : 0.045) * scale;
+        eye.y += Math.sin(this.fpBob) * (this.swimming ? 0.08 : 0.045) * MODEL_SCALE * scale;
       } else {
         this.fpBob = 0;
       }
@@ -1114,14 +1115,14 @@ export class GameView {
     if (this.adminFlag('camera.collision', true)) {
       // Sobre el agua el suelo de la cámara es la superficie, no el fondo.
       const floor = this.worldData.isWater(camX, camZ)
-        ? this.worldData.waterSurface + 0.9
-        : camGround + 1.8;
+        ? this.worldData.waterSurface + 0.9 * MODEL_SCALE
+        : camGround + 1.8 * MODEL_SCALE;
       desired.y = Math.max(desired.y, floor);
     }
 
     const jump = selfState ? selfState.jumpY : 0;
-    const focusWalk = groundY + 2.4 * this.characterScaleY() + jump;
-    const focusSwim = this.worldData.waterSurface + 0.9 * this.characterScaleY();
+    const focusWalk = groundY + 2.4 * MODEL_SCALE * this.characterScaleY() + jump;
+    const focusSwim = this.worldData.waterSurface + 0.9 * MODEL_SCALE * this.characterScaleY();
     // Encuadre fijo: se mira siempre al mago. El cursor apunta, pero ya no
     // arrastra la cámara hacia un lado cuando se mueve por la pantalla.
     const focus = new THREE.Vector3(targetX, focusWalk + (focusSwim - focusWalk) * this.swimCam, targetZ);

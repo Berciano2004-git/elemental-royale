@@ -10,7 +10,19 @@ export function normalizeInput(mx, mz) {
 // Un punto es pisable si se puede andar, vadear la orilla o nadar. El nado
 // comparte el mismo deslizamiento, así que bordear una isla a braza no cambia
 // el tacto del control.
-export function canTraverse(world, x, z, radius) {
+// Altura máxima que el mago sube de un paso sin saltar. Con ella se suben los
+// escalones de las estructuras, pero no se trepa un muro de golpe.
+export const MAX_STEP_HEIGHT = 1.35;
+
+export function canTraverse(world, x, z, radius, fromX, fromZ) {
+  if (fromX !== undefined && world.floorAt) {
+    const targetFloor = world.floorAt(x, z);
+    const fromFloor = world.floorAt(fromX, fromZ);
+    if (targetFloor !== null || fromFloor !== null) {
+      const climb = world.heightAt(x, z) - world.heightAt(fromX, fromZ);
+      if (climb > MAX_STEP_HEIGHT) return false;
+    }
+  }
   if (world.canStand(x, z, radius)) return true;
   if (world.canSwim && world.canSwim(x, z, radius)) return true;
   if (world.canWade && world.canWade(x, z, radius)) return true;
@@ -21,12 +33,13 @@ export function moveWithCollision(world, x, z, dx, dz, radius) {
   const nx = x + dx;
   const nz = z + dz;
   if (dx === 0 && dz === 0) return { x, z };
-  if (canTraverse(world, nx, nz, radius)) return { x: nx, z: nz };
-  if (dx !== 0 && canTraverse(world, x + dx, z, radius)) return { x: x + dx, z };
-  if (dz !== 0 && canTraverse(world, x, z + dz, radius)) return { x, z: z + dz };
+  const ok = (tx, tz) => canTraverse(world, tx, tz, radius, x, z);
+  if (ok(nx, nz)) return { x: nx, z: nz };
+  if (dx !== 0 && ok(x + dx, z)) return { x: x + dx, z };
+  if (dz !== 0 && ok(x, z + dz)) return { x, z: z + dz };
   // Paso corto en la misma dirección: en un hueco entre dos props el paso
   // completo no cabe, pero medio paso sí y el mago deja de quedarse clavado.
-  if (canTraverse(world, x + dx * 0.5, z + dz * 0.5, radius)) return { x: x + dx * 0.5, z: z + dz * 0.5 };
+  if (ok(x + dx * 0.5, z + dz * 0.5)) return { x: x + dx * 0.5, z: z + dz * 0.5 };
   // Deslizar por el obstáculo: si el paso recto y los dos ejes fallan, se
   // prueban giros cortos hacia los lados. Sin esto el mago se quedaba clavado
   // contra troncos, rocas y esquinas y había que rodear a mano.
@@ -39,7 +52,7 @@ export function moveWithCollision(world, x, z, dx, dz, radius) {
       const sin = Math.sin(angle);
       const rx = (ux * cos - uz * sin) * len;
       const rz = (ux * sin + uz * cos) * len;
-      if (canTraverse(world, x + rx, z + rz, radius)) return { x: x + rx, z: z + rz };
+      if (ok(x + rx, z + rz)) return { x: x + rx, z: z + rz };
     }
     // Giros más cerrados y con medio paso: rodean un tronco o una esquina sin
     // quedarse empujando de frente.
@@ -48,7 +61,7 @@ export function moveWithCollision(world, x, z, dx, dz, radius) {
       const sin = Math.sin(angle);
       const rx = (ux * cos - uz * sin) * len * 0.55;
       const rz = (ux * sin + uz * cos) * len * 0.55;
-      if (canTraverse(world, x + rx, z + rz, radius)) return { x: x + rx, z: z + rz };
+      if (ok(x + rx, z + rz)) return { x: x + rx, z: z + rz };
     }
     // Pared larga (costa, risco, ladera): casi en paralelo y con paso corto, el
     // mago resbala a lo largo en vez de quedarse parado empujando de frente.
@@ -58,7 +71,7 @@ export function moveWithCollision(world, x, z, dx, dz, radius) {
       const slide = len * 0.6;
       const rx = (ux * cos - uz * sin) * slide;
       const rz = (ux * sin + uz * cos) * slide;
-      if (canTraverse(world, x + rx, z + rz, radius)) return { x: x + rx, z: z + rz };
+      if (ok(x + rx, z + rz)) return { x: x + rx, z: z + rz };
     }
   }
   return { x, z };

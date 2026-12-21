@@ -8,7 +8,7 @@ export const BIOME_NAMES = ['water', 'beach', 'desert', 'grass', 'forest', 'high
 // Humedad aproximada por bioma: el render la usa para mezclar los dos tonos.
 const BIOME_MOISTURE = [0.5, 0.55, 0.22, 0.5, 0.74, 0.44, 0.4, 0.4];
 
-export function createBakedWorld(meta, heights, biomes, colors = null, circlesRaw = null) {
+export function createBakedWorld(meta, heights, biomes, colors = null, circlesRaw = null, floorsRaw = null) {
   const size = meta.size;
   const halfSize = size / 2;
   const cells = meta.cells;
@@ -53,7 +53,7 @@ export function createBakedWorld(meta, heights, biomes, colors = null, circlesRa
 
   // Interpolación bilineal: con celdas de 10-16 m el terreno se ve suave y el
   // mago no nota escalones al caminar.
-  function heightAt(x, z) {
+  function terrainAt(x, z) {
     const fx = (x + halfSize) / cell - 0.5;
     const fz = (z + halfSize) / cell - 0.5;
     const ix = Math.floor(fx);
@@ -65,6 +65,55 @@ export function createBakedWorld(meta, heights, biomes, colors = null, circlesRa
     const h01 = rawHeight(ix, iz + 1);
     const h11 = rawHeight(ix + 1, iz + 1);
     return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
+  }
+
+  // Pisos de estructuras (escalones, terrazas, suelos y puentes). Van en
+  // parches locales de 2 m; fuera de ellos no hay piso de estructura.
+  const floorPatches = floorsRaw && Array.isArray(floorsRaw.patches) ? floorsRaw.patches : [];
+  const floorCell = floorsRaw?.cell || 2;
+  const floorNone = floorsRaw?.none ?? -32768;
+  const floorPrecision = floorsRaw?.precision || 10;
+  const floorBucket = 128;
+  const floorIndex = new Map();
+  for (let i = 0; i < floorPatches.length; i++) {
+    const p = floorPatches[i];
+    const x1 = p.x0 + p.w * floorCell;
+    const z1 = p.z0 + p.h * floorCell;
+    const bx0 = Math.floor(p.x0 / floorBucket);
+    const bx1 = Math.floor(x1 / floorBucket);
+    const bz0 = Math.floor(p.z0 / floorBucket);
+    const bz1 = Math.floor(z1 / floorBucket);
+    for (let bz = bz0; bz <= bz1; bz++) {
+      for (let bx = bx0; bx <= bx1; bx++) {
+        const key = bz * 100000 + bx;
+        let list = floorIndex.get(key);
+        if (!list) floorIndex.set(key, (list = []));
+        list.push(i);
+      }
+    }
+  }
+
+  function floorAt(x, z) {
+    if (!floorPatches.length) return null;
+    const list = floorIndex.get(Math.floor(z / floorBucket) * 100000 + Math.floor(x / floorBucket));
+    if (!list) return null;
+    for (let n = 0; n < list.length; n++) {
+      const p = floorPatches[list[n]];
+      const ix = Math.floor((x - p.x0) / floorCell);
+      const iz = Math.floor((z - p.z0) / floorCell);
+      if (ix < 0 || iz < 0 || ix >= p.w || iz >= p.h) continue;
+      const v = p.data[iz * p.w + ix];
+      if (v !== floorNone) return v / floorPrecision;
+    }
+    return null;
+  }
+
+  // Altura del suelo que pisa el mago: el piso de la estructura si lo hay y
+  // queda por encima del terreno; si no, el terreno.
+  function heightAt(x, z) {
+    const base = terrainAt(x, z);
+    const floor = floorAt(x, z);
+    return floor !== null && floor > base ? floor : base;
   }
 
   function biomeIndexAt(x, z) {
@@ -111,8 +160,8 @@ export function createBakedWorld(meta, heights, biomes, colors = null, circlesRa
   // laderas suaves por una piedra suelta.
   function slopeAt(x, z) {
     const d = 4;
-    const gx = heightAt(x + d, z) - heightAt(x - d, z);
-    const gz = heightAt(x, z + d) - heightAt(x, z - d);
+    const gx = terrainAt(x + d, z) - terrainAt(x - d, z);
+    const gz = terrainAt(x, z + d) - terrainAt(x, z - d);
     return Math.hypot(gx, gz) / (2 * d);
   }
 
@@ -160,12 +209,16 @@ export function createBakedWorld(meta, heights, biomes, colors = null, circlesRa
 
   function terrainBlocked(x, z) {
     if (!inBounds(x, z)) return true;
-    const h = heightAt(x, z);
+    const h = terrainAt(x, z);
     if (h < seaLevel + 0.5) return true;
     return slopeAt(x, z) > maxSlope;
   }
 
   function canStand(x, z, radius = 2) {
+    // Sobre un piso de estructura (escalón, terraza, puente) se puede estar
+    // aunque debajo haya agua o el círculo de colisión del muro pise esa zona.
+    const floor = floorAt(x, z);
+    if (floor !== null && floor > terrainAt(x, z)) return inBounds(x, z);
     if (terrainBlocked(x, z)) return false;
     const r = radius * 0.55;
     if (
@@ -225,6 +278,7 @@ export function createBakedWorld(meta, heights, biomes, colors = null, circlesRa
     structures: colliders,
     spawns,
     heightAt,
+    floorAt,
     sampleAt,
     biomeAt,
     depthAt,

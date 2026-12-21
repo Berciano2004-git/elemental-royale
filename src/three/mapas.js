@@ -58,6 +58,28 @@ export async function cargarMapa(id) {
     }
   }
 
+  // Pisos transitables de las estructuras (escalones, terrazas, puentes).
+  let floors = null;
+  if (meta.pisos) {
+    const pUrl = new URL(`maps/${id}/pisos.json?v=${ver}`, document.baseURI).href;
+    const pRes = await fetch(pUrl);
+    if (pRes.ok) {
+      const desc = await pRes.json();
+      const pBinUrl = new URL(`maps/${id}/pisos.bin?v=${ver}`, document.baseURI).href;
+      const pBinRes = await fetch(pBinUrl);
+      if (pBinRes.ok) {
+        const pBin = await pBinRes.arrayBuffer();
+        floors = {
+          ...desc,
+          patches: (desc.patches || []).map((p) => ({
+            ...p,
+            data: new Int16Array(pBin, p.off, p.w * p.h),
+          })),
+        };
+      }
+    }
+  }
+
   // Geometría de lugares, puentes y vegetación (documento original).
   let estructuras = null;
   if (meta.estructuras) {
@@ -72,7 +94,7 @@ export async function cargarMapa(id) {
     estructuras = { desc, bin: eBin, base: new URL(`maps/${id}/`, document.baseURI).href };
   }
 
-  const world = createBakedWorld(meta, heights, biomes, colors, circles);
+  const world = createBakedWorld(meta, heights, biomes, colors, circles, floors);
   world.estructuras = estructuras;
   cache.set(id, world);
   return world;

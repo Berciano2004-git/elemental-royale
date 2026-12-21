@@ -168,7 +168,9 @@ círculo antes del impacto.
 El mapa principal es el **Mapa de Aventura** (`assets/maps/aventura/`): una isla fija de
 8 × 8 km con costa, cordilleras, volcán, desierto, pantano, río y los 34 lugares, 6 puentes
 y la vegetación del documento original. La tormenta, el botín y los puntos de aparición se
-reparten por esa isla en cada partida.
+reparten por esa isla en cada partida. El mago mide unos 2,2 u: un árbol mediano (8–9 u)
+viene a medir cuatro magos, y las escaleras, terrazas y puentes de las estructuras se pueden
+subir a pie.
 
 El servidor arranca con `aventura` por defecto. Con `MAPA=proc npm run dev` se juega la isla
 procedural de siempre, que cada partida genera distinta a partir de una semilla:
@@ -212,6 +214,10 @@ minimapa los usan tal cual. Las estructuras están en `estructuras.bin` y `estru
   225 bloques de 500 m; las texturas de hojas están en `tex/`.
 - **Colisiones**: `circulos.bin` guarda los 24.800 círculos de colisión de los lugares, que
   usan el cliente y el servidor.
+- **Pisos transitables**: `pisos.bin` y `pisos.json` guardan, en parches de 2 m, las caras
+  hacia arriba de las estructuras (escalones, terrazas, suelos y puentes). Cliente y
+  servidor los comparten para subir escaleras y caminar sobre los edificios; se rehacen con
+  `npm run mapa:pisos`.
 - `meta.json` incluye las 48 apariciones, la tormenta y el minimapa (`minimapa.png`).
 
 Esa carpeta no la genera el horneado normal: son archivos ya hechos. El juego dibuja los
@@ -221,8 +227,9 @@ portan el agua, el cielo, la hierba, las llamas animadas ni los efectos del docu
 original: el juego pone su propio agua, cielo y tormenta.
 
 Cada mapa deja en `assets/maps/<id>/` la rejilla de alturas y biomas (`terreno.bin`), si
-trae color exacto (`colores.bin`), las estructuras (`estructuras.bin` y `.json`, opcional), las
-colisiones (`circulos.bin`, opcional), los apariciones (`meta.json`) y el minimapa
+  trae color exacto (`colores.bin`), las estructuras (`estructuras.bin` y `.json`, opcional), las
+colisiones (`circulos.bin`, opcional), los pisos (`pisos.bin` y `.json`, opcional), las
+apariciones (`meta.json`) y el minimapa
 (`minimapa.png`). La tormenta, los puntos de aparición y la densidad de botín se escalan
 solos con el tamaño del mapa, y el minimapa del HUD se dibuja a esa misma escala.
 
