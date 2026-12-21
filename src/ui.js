@@ -8,6 +8,7 @@ import {
   HATS,
   HAIR_COLORS,
   MAGIC_COLORS,
+  MATCH_PLAYERS,
   RARITIES,
   ROBE_COLORS,
   ROOM_BOTS_MAX,
@@ -426,8 +427,9 @@ function showLobby(data, clientId) {
   lobbyData = data;
   selfClientId = clientId ?? selfClientId ?? 0;
   const players = data.players || [];
-  $('lobby-count').textContent = `${players.length} / ${data.capacity || 10}`;
-  $('lobby-bots').textContent = data.bots ?? Math.max(0, (data.capacity || 10) - players.length);
+  const capacity = data.capacity || MATCH_PLAYERS;
+  $('lobby-count').textContent = `${players.length} / ${capacity}`;
+  $('lobby-bots').textContent = data.bots ?? Math.max(0, capacity - players.length);
   if (data.rules) {
     roomRules = sanitizeRoomRules(data.rules);
     // No se pisan los controles mientras el anfitrión los está moviendo.

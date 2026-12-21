@@ -1,6 +1,6 @@
 # ✦ Elemental Royale
 
-Battle royale 3D de magia elemental para navegador. Diez pequeños magos caen en la isla del
+Battle royale 3D de magia elemental para navegador. Quince pequeños magos caen en la isla del
 Mapa de Aventura (8 × 8 km, el mapa principal del juego), recogen cristales de poder en lugar
 de armas, combinan elementos y luchan por ser el último mago en pie mientras una tormenta
 arcana cierra el círculo.
@@ -434,9 +434,9 @@ cliente ejecutan la misma función, así que la predicción coincide con la posi
 El creador de la sala (el primer mago que entra) decide tres cosas antes de empezar y el
 servidor las aplica a todos:
 
-- **Magos IA (0–9):** cuántos bots rellenan las plazas libres. Con `0` no entra ninguno, así
-  que dos amigos pueden jugar un duelo limpio; con `9` (por defecto) la partida se completa
-  sola hasta diez magos.
+- **Magos IA (0–14):** cuántos bots rellenan las plazas libres. Con `0` no entra ninguno, así
+  que dos amigos pueden jugar un duelo limpio; con `14` (por defecto) la partida se completa
+  sola hasta quince magos.
 - **Vida inicial (50, 75, 100, 150 o 200):** la vida máxima de cada mago, bots incluidos.
 - **Tormenta (tranquila, normal o rápida):** multiplica los tiempos de espera y cierre de la
   tormenta y ajusta su daño. El ritmo base ya es pausado: la primera fase tarda un minuto en
@@ -446,7 +446,7 @@ Las reglas se proponen al entrar, las adopta la sala al crearse y solo el anfitr
 cambiarlas mientras se está en el lobby (`rules`). Al empezar una partida quedan congeladas, y
 el servidor valida cada valor: fuera de rango o desconocido se ignora, no se aplica.
 
-La **sala pública** se reparte sola: MAIN acoge a diez magos y, cuando se llena, quien llega
+La **sala pública** se reparte sola: MAIN acoge a quince magos y, cuando se llena, quien llega
 después entra en MAIN2, MAIN3… sin escribir ningún código. Un enlace compartido sirve para
 mucha gente a la vez; los grupos que quieran jugar juntos usan un código propio.
 

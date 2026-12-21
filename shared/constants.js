@@ -19,7 +19,7 @@ export const PLAYER_SPEED = 24;
 // El mago mide unos 2,2 u de alto (un árbol mediano mide 4 veces eso), así que
 // su radio de colisión también es pequeño.
 export const PLAYER_RADIUS = 0.65;
-export const MATCH_PLAYERS = 10;
+export const MATCH_PLAYERS = 15;
 // Tope de duración de una partida. Con el ritmo de tormenta por defecto la
 // final llega antes; el tope solo evita rondas eternas si nadie se encuentra.
 export const MATCH_MAX_TIME = 540;
@@ -53,14 +53,14 @@ export const STORM_PHASES = [
 // las plazas libres, con cuánta vida se empieza y a qué ritmo se cierra la
 // tormenta. Con 0 bots, una sala de dos amigos es un duelo sin relleno.
 export const ROOM_BOTS_MIN = 0;
-export const ROOM_BOTS_MAX = 9;
+export const ROOM_BOTS_MAX = 14;
 export const ROOM_HP_OPTIONS = [50, 75, 100, 150, 200];
 export const ROOM_STORM_PACES = {
   tranquila: { name: 'Tranquila', time: 1.6, dps: 0.7 },
   normal: { name: 'Normal', time: 1, dps: 1 },
   rapida: { name: 'Rápida', time: 0.7, dps: 1.2 },
 };
-export const DEFAULT_ROOM_RULES = { bots: 9, hp: 100, storm: 'normal' };
+export const DEFAULT_ROOM_RULES = { bots: 14, hp: 100, storm: 'normal' };
 
 // `base` son las reglas vigentes: un campo inválido o ausente no las resetea,
 // simplemente se ignora. Así un cliente viejo o malicioso no puede tumbar la

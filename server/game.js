@@ -149,9 +149,9 @@ const RECONNECT_GRACE = 40;
 // segundo con ráfagas de 80 deja margen a casteos y clics sin ahogar una partida
 // normal. Todos se pueden ajustar por entorno, también para las pruebas.
 const DEFAULT_LIMITS = {
-  // Diez por dirección: cabe una casa entera (o un CGNAT móvil) jugando a la vez,
-  // pero no una avalancha de sockets desde un solo sitio.
-  connectionsPerIp: 10,
+  // Dieciséis por dirección: cabe una sala entera de quince magos (o un CGNAT
+  // móvil) jugando a la vez, pero no una avalancha de sockets desde un solo sitio.
+  connectionsPerIp: 16,
   messagesPerSecond: 40,
   messageBurst: 80,
   messageStrikes: 200,
@@ -2543,7 +2543,7 @@ export function createGame(wss, options = {}) {
     return room;
   }
 
-  // Reparto de la sala pública: MAIN acoge a diez magos y, cuando se llena, el
+  // Reparto de la sala pública: MAIN acoge a quince magos y, cuando se llena, el
   // siguiente que llega entra en MAIN2, MAIN3… sin escribir ningún código. Así
   // un enlace compartido sirve para mucha gente sin que nadie vea «sala llena».
   function roomFor(rawCode) {

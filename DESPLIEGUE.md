@@ -210,14 +210,14 @@ esa cabecera al contar conexiones. Si expones el servidor sin proxy, arranca con
 
 - **Reiniciar el host termina las partidas** en curso: no hay estado persistente de
   partida. Un despliegue nuevo arranca salas limpias.
-- Cada sala admite 10 magos humanos; los bots rellenan las plazas libres hasta el número que
-  fije el anfitrión (0–9). Una sala con 0 bots es un duelo solo entre las personas que entren.
-- La sala pública se abre en tandas: MAIN, MAIN2, MAIN3… Cada una acoge diez magos, así que
+- Cada sala admite 15 magos humanos; los bots rellenan las plazas libres hasta el número que
+  fije el anfitrión (0–14). Una sala con 0 bots es un duelo solo entre las personas que entren.
+- La sala pública se abre en tandas: MAIN, MAIN2, MAIN3… Cada una acoge quince magos, así que
   `MAX_ROOMS` (32 por defecto) marca el aforo real del servidor. Para un evento, súbelo y
   ajusta `MAX_CONNECTIONS_PER_IP` si muchos jugadores comparten red.
 - El plano gratuito de algunos hosts duerme el servicio por inactividad: con el juego
   abierto hay WebSocket, pero entre partidas el proceso puede dormirse y cortar salas.
   Para un enlace permanente, máquina siempre encendida.
-- El tráfico de un battle royale con 10 magos es pequeño (instantáneas a 20 Hz), así que
+- El tráfico de un battle royale con 15 magos es pequeño (instantáneas a 20 Hz), así que
   la máquina más pequeña del host suele bastar; revisa el precio actual del host antes
   de elegir el tamaño.

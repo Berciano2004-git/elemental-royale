@@ -10,7 +10,7 @@ Para jugar, los controles y el contenido del juego, empieza por el [README](READ
 
 ## 1. Idea general
 
-Elemental Royale es un *battle royale* 3D para navegador. Diez magos (humanos y bots) caen en
+Elemental Royale es un *battle royale* 3D para navegador. Quince magos (humanos y bots) caen en
 una isla procedural, recogen cristales elementales y se enfrentan mientras una tormenta cierra
 el círculo.
 
@@ -158,8 +158,8 @@ Cada conexión crea un objeto `client`:
 ```
 
 `joined` separa “conectado” de “dentro de la sala”. La sala admite como máximo `MATCH_PLAYERS`
-(10) clientes humanos; los huecos se rellenan con bots **hasta el número que fije la sala**
-(0–9, `rules.bots`). El primero en entrar es el **anfitrión** y fija las reglas (`rules`): bots,
+(15) clientes humanos; los huecos se rellenan con bots **hasta el número que fije la sala**
+(0–14, `rules.bots`). El primero en entrar es el **anfitrión** y fija las reglas (`rules`): bots,
 vida inicial (50–200) y ritmo de tormenta (`tranquila`, `normal`, `rapida`). Cualquiera puede
 forzar el inicio (`start`).
 
@@ -187,7 +187,7 @@ El proceso mantiene **una sala por código** en un `Map` (`createGame` → `crea
 frase de cada conexión es un `join` con `room`; a partir de ahí todos los mensajes van a esa sala
 y cada una tiene su propio estado, sus clientes y su reloj. Un código vacío es la sala pública:
 `roomFor` la reparte en `MAIN`, `MAIN2`, `MAIN3`… según las plazas libres (`openSlots`), de modo
-que un enlace compartido admite tandas de diez magos sin que nadie vea «sala llena». Un código normalizado (`A-Z0-9`, hasta 6) separa grupos sin cambiar el
+que un enlace compartido admite tandas de quince magos sin que nadie vea «sala llena». Un código normalizado (`A-Z0-9`, hasta 6) separa grupos sin cambiar el
 código del juego; las salas vacías se retiran al minuto para no acumular mundos.
 
 El `join` incluye también un `token` de sesión (por pestaña, en `sessionStorage`). Si un mago

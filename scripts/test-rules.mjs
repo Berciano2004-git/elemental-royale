@@ -118,10 +118,10 @@ async function main() {
   await wait(300);
   assert(invitado.lobby.rules.storm === 'tranquila', 'las reglas del anfitrión llegan a todos');
 
-  // Un valor fuera de rango se recorta en el servidor (99 → 9).
+  // Un valor fuera de rango se recorta en el servidor (99 → 14).
   anfitrion.send('rules', { rules: { bots: 99, hp: 120, storm: 'inventada' } });
-  await until(() => anfitrion.lobby?.rules?.bots === 9, 2000, 'el servidor recorta los bots a 9');
-  assert(anfitrion.lobby.rules.bots === 9, 'el número de bots se recorta a 9');
+  await until(() => anfitrion.lobby?.rules?.bots === 14, 2000, 'el servidor recorta los bots a 14');
+  assert(anfitrion.lobby.rules.bots === 14, 'el número de bots se recorta a 14');
   assert(anfitrion.lobby.rules.hp === 150, 'una vida no permitida no se aplica (sigue 150)');
   assert(anfitrion.lobby.rules.storm === 'tranquila', 'un ritmo desconocido no se aplica (sigue tranquila)');
   anfitrion.send('rules', { rules: { bots: 0, hp: 150, storm: 'tranquila' } });
