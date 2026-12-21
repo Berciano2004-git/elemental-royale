@@ -11,21 +11,43 @@ const UP = new THREE.Vector3(0, 1, 0);
 const SKIN = '#f2c7a0';
 const CLOTH = '#2b2440';
 
-// Dedo articulado: cadena de falanges que se dobla hacia la palma (+Z local).
-function finger(material, { x = 0, y = 0, z = 0, spread = 0, tiltX = 0, bends, lengths, radius, scale = 1 }) {
+// Dedo articulado low-poly: nudillo redondo, falange que se estrecha y yema.
+// Se dobla hacia la palma (+Z local) y la sección es ovalada (más ancha que
+// gruesa), no un tubo.
+function finger(material, { x = 0, y = 0, z = 0, spread = 0, tiltX = 0, bends, lengths, radius, scale = 1, flat = 0.84 }) {
   const root = new THREE.Group();
   root.position.set(x * scale, y * scale, z * scale);
   root.rotation.set(tiltX, 0, spread);
   let node = root;
+  const last = lengths.length - 1;
   for (let i = 0; i < lengths.length; i++) {
     const len = lengths[i] * scale;
-    const r = radius * scale * (1 - i * 0.08);
+    const r0 = radius * scale * (1 - i * 0.07);
+    const r1 = radius * scale * (1 - (i + 1) * 0.07);
     const joint = new THREE.Group();
     joint.rotation.x = bends[i];
+    joint.scale.z = flat;
     node.add(joint);
-    const seg = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.002, len - r * 0.8), 2, 6), material);
-    seg.position.y = len * 0.5;
-    joint.add(seg);
+
+    const knuckle = new THREE.Mesh(new THREE.SphereGeometry(r0 * 0.99, 6, 4), material);
+    knuckle.scale.y = 0.9;
+    joint.add(knuckle);
+
+    // La yema corona la última falange: media esfera del mismo radio, sin labio.
+    const base = r0 * 0.08;
+    const cap = i === last ? r1 * 0.55 : 0;
+    const bodyLen = Math.max(0.004, len - base - cap);
+    const phalanx = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0 * 0.97, bodyLen, 6, 1), material);
+    phalanx.position.y = base + bodyLen * 0.5;
+    joint.add(phalanx);
+
+    if (i === last) {
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(r1 * 1.02, 6, 4), material);
+      tip.position.y = base + bodyLen;
+      tip.scale.set(1, 1.22, 1.0);
+      joint.add(tip);
+    }
+
     node = new THREE.Group();
     node.position.y = len;
     joint.add(node);
@@ -35,33 +57,50 @@ function finger(material, { x = 0, y = 0, z = 0, spread = 0, tiltX = 0, bends, l
 
 // Proporciones de los cuatro dedos, del índice al meñique (pulgar en -X).
 const FINGERS = [
-  { x: -0.031, lengths: [0.032, 0.023, 0.017], radius: 0.0118, spread: 0.11 },
-  { x: -0.010, lengths: [0.035, 0.025, 0.018], radius: 0.0122, spread: 0.03 },
-  { x: 0.011, lengths: [0.032, 0.023, 0.017], radius: 0.0116, spread: -0.04 },
-  { x: 0.032, lengths: [0.026, 0.019, 0.014], radius: 0.0104, spread: -0.12 },
+  { x: -0.030, lengths: [0.031, 0.022, 0.016], radius: 0.0112, spread: 0.16, curl: 0.0 },
+  { x: -0.010, lengths: [0.034, 0.024, 0.017], radius: 0.0116, spread: 0.04, curl: 0.06 },
+  { x: 0.010, lengths: [0.031, 0.022, 0.016], radius: 0.011, spread: -0.06, curl: 0.13 },
+  { x: 0.030, lengths: [0.025, 0.018, 0.013], radius: 0.0098, spread: -0.19, curl: 0.21 },
 ];
 
-// Mano low-poly: palma, cuatro dedos y pulgar. `grip` cierra el puño alrededor
-// del báculo (el asta va en local (0, 0.033, 0.032)); `mirror` la voltea para
-// la mano izquierda.
+// Mano low-poly: palma de ocho caras estrechada en la muñeca, eminencia del
+// pulgar, muñeca de piel, cuatro dedos y pulgar. `grip` cierra el puño
+// alrededor del báculo (el asta va en local (0, 0.033, 0.032)); `mirror` la
+// voltea para la mano izquierda.
 function makeHand(material, { grip = false, mirror = false, scale = 1 } = {}) {
   const group = new THREE.Group();
   const side = mirror ? -1 : 1;
 
-  const palm = new THREE.Mesh(new THREE.IcosahedronGeometry(0.052 * scale, 1), material);
-  palm.scale.set(0.86, 1.0, 0.52);
+  const palm = new THREE.Mesh(new THREE.CylinderGeometry(0.041 * scale, 0.031 * scale, 0.088 * scale, 8, 1), material);
+  palm.scale.z = 0.46;
+  palm.position.y = -0.004 * scale;
   group.add(palm);
+
+  // Eminencia del pulgar: abulta el canto de la palma donde nace el pulgar.
+  const thenar = new THREE.Mesh(new THREE.IcosahedronGeometry(0.02 * scale, 0), material);
+  thenar.scale.set(0.95, 1.3, 0.72);
+  thenar.position.set(-0.025 * side * scale, -0.018 * scale, 0.008 * scale);
+  group.add(thenar);
+
+  // Muñeca: asoma entre la palma y el puño de la manga.
+  const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.027 * scale, 0.03 * scale, 0.07 * scale, 7, 1), material);
+  wrist.position.y = -0.07 * scale;
+  group.add(wrist);
 
   for (let i = 0; i < FINGERS.length; i++) {
     const def = FINGERS[i];
     // En el puño cada dedo cierra un poco distinto: no es una fila de tubos.
-    const bends = grip ? [0.8 + i * 0.04, 0.97 - i * 0.02, 0.8 - i * 0.03] : [0.34, 0.56, 0.4];
+    // Abiertos se curvan más hacia el meñique: la mano hace cuenco.
+    const cup = grip ? 0 : def.curl;
+    const bends = grip
+      ? [0.9 + i * 0.03, 1.02 - i * 0.02, 0.84 - i * 0.03]
+      : [0.28 + cup, 0.52 + cup, 0.4 + cup * 0.5];
     group.add(
       finger(material, {
         x: def.x * side,
-        y: 0.040,
+        y: 0.04,
         z: 0.004,
-        spread: (grip ? def.spread * 0.2 : def.spread * 1.3) * side,
+        spread: (grip ? def.spread * 0.15 : def.spread) * side,
         bends,
         lengths: def.lengths,
         radius: def.radius,
@@ -70,18 +109,20 @@ function makeHand(material, { grip = false, mirror = false, scale = 1 } = {}) {
     );
   }
 
-  // Pulgar: en el puño cruza por delante del asta; abierto sale hacia fuera.
+  // Pulgar: en el puño cruza por delante del asta; abierto sale hacia fuera y
+  // algo más abajo que los demás dedos.
   group.add(
     finger(material, {
-      x: -0.040 * side,
-      y: grip ? 0.004 : 0.004,
-      z: 0.014,
-      spread: (grip ? -0.25 : 0.7) * side,
-      tiltX: grip ? 0.2 : 0.15,
-      bends: grip ? [0.85, 0.8, 0.45] : [0.3, 0.36, 0.22],
-      lengths: [0.032, 0.027, 0.019],
-      radius: 0.0132,
+      x: -0.036 * side,
+      y: grip ? -0.002 : -0.014,
+      z: grip ? 0.019 : 0.01,
+      spread: (grip ? -0.95 : 1.0) * side,
+      tiltX: grip ? 0.34 : 0.12,
+      bends: grip ? [0.5, 0.86, 0.62] : [0.22, 0.36, 0.28],
+      lengths: [0.033, 0.027, 0.019],
+      radius: 0.0126,
       scale,
+      flat: 0.92,
     })
   );
   return group;
@@ -98,9 +139,9 @@ function handBasis(xAxis, palmHint) {
 // Manga entre el codo y la muñeca, con puño de tela en el borde.
 function sleeve(from, to, radius, cloth, trim) {
   const group = new THREE.Group();
-  group.add(limb(from, to, radius, cloth, 9));
+  group.add(limb(from, to, radius, cloth, 8));
   const dir = new THREE.Vector3().subVectors(to, from).normalize();
-  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.95, radius * 1.08, 0.05, 9, 1, true), trim);
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.03, radius * 0.98, 0.044, 8, 1, true), trim);
   cuff.position.copy(to);
   cuff.quaternion.setFromUnitVectors(UP, dir);
   group.add(cuff);
@@ -139,9 +180,10 @@ export class Viewmodel {
     rim.position.set(1.6, -0.6, -1.2);
     this.scene.add(rim);
 
-    this.sleeve = new THREE.MeshLambertMaterial({ color: '#3a3a8f' });
-    this.sleeveDark = new THREE.MeshLambertMaterial({ color: CLOTH });
-    this.skin = new THREE.MeshLambertMaterial({ color: SKIN });
+    // Caras planas como el resto del mundo low-poly.
+    this.sleeve = new THREE.MeshLambertMaterial({ color: '#3a3a8f', flatShading: true });
+    this.sleeveDark = new THREE.MeshLambertMaterial({ color: CLOTH, flatShading: true });
+    this.skin = new THREE.MeshLambertMaterial({ color: SKIN, flatShading: true });
     this.staffMat = new THREE.MeshStandardMaterial({ color: '#8a5a2b', roughness: 0.82, metalness: 0.05 });
     this.trimMat = new THREE.MeshStandardMaterial({ color: '#b08b4f', roughness: 0.38, metalness: 0.5 });
     this.gemMat = new THREE.MeshStandardMaterial({
@@ -171,18 +213,18 @@ export class Viewmodel {
     const grip = makeHand(this.skin, { grip: true, scale });
     grip.position.copy(gripPoint).sub(new THREE.Vector3(0, 0.033, 0.032).multiplyScalar(scale).applyQuaternion(qR));
     grip.quaternion.copy(qR);
-    // La manga acaba detrás de la palma: el puño de tela no se come la mano.
-    const wristR = grip.position.clone().add(new THREE.Vector3(0, -0.064 * scale, 0).applyQuaternion(qR));
+    // La manga acaba detrás de la muñeca: el puño de tela no se come la mano.
+    const wristR = grip.position.clone().add(new THREE.Vector3(0, -0.094 * scale, 0).applyQuaternion(qR));
 
     this.armR = new THREE.Group();
-    this.armR.add(sleeve(elbowR, wristR, 0.066, this.sleeve, this.sleeveDark));
+    this.armR.add(sleeve(elbowR, wristR, 0.046, this.sleeve, this.sleeveDark));
     this.armR.add(grip);
 
     // ------------------------------------------------------ brazo izquierdo
     // Mano abierta en cuenco, palma hacia arriba y a la cámara: la chispa
     // flota encima.
     const leftScale = 1.0;
-    const wristL = new THREE.Vector3(-0.245, -0.235, -0.41);
+    const wristL = new THREE.Vector3(-0.24, -0.203, -0.41);
     const upL = new THREE.Vector3(0.1, 0.86, 0.45).normalize();
     const fwdL = new THREE.Vector3(-0.62, 0, -0.78);
     fwdL.addScaledVector(upL, -fwdL.dot(upL)).normalize();
@@ -192,8 +234,9 @@ export class Viewmodel {
     openHand.position.copy(wristL);
     openHand.quaternion.copy(qL);
 
+    const cuffL = wristL.clone().add(new THREE.Vector3(0, -0.082, 0).applyQuaternion(qL));
     this.armL = new THREE.Group();
-    this.armL.add(sleeve(new THREE.Vector3(-0.52, -0.62, -0.16), wristL, 0.062, this.sleeve, this.sleeveDark));
+    this.armL.add(sleeve(new THREE.Vector3(-0.52, -0.62, -0.16), cuffL, 0.042, this.sleeve, this.sleeveDark));
     this.armL.add(openHand);
 
     // Chispa sobre la palma abierta.
@@ -317,8 +360,11 @@ export class Viewmodel {
     // por debajo del borde de la pantalla.
     const float = Math.sin(t * 2.6) * 0.008;
     const tilt = Math.sin(t * 1.3) * 0.018;
-    this.rig.position.set(sway * 0.8, bob + idle + swim * (float - 0.02), -punch * 0.05);
-    this.rig.rotation.set(-punch * 0.2 - swim * 0.05, sway * 0.5, this.lean + sway * 1.4 + swim * tilt);
+    // En el lanzamiento solo se inclina un poco hacia delante: el empuje fuerte
+    // del báculo ya lo da el giro del arma, y con -0,2 rad las manos salían
+    // por el borde inferior de la pantalla a mitad del gesto.
+    this.rig.position.set(sway * 0.8, bob + idle + swim * (float - 0.02) - punch * 0.02, -punch * 0.05);
+    this.rig.rotation.set(-punch * 0.07 - swim * 0.05, sway * 0.5, this.lean + sway * 1.4 + swim * tilt);
 
     // El báculo y la mano que lo sujeta acompañan al cuerpo; en el golpe se
     // echan atrás juntos y luego vuelven.
