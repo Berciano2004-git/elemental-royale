@@ -52,7 +52,7 @@ export const GROUPS = [
         title: 'Movimiento',
         note: 'Estos valores se envían al servidor en partida: la velocidad, la aceleración y el radio de colisión se aplican en cliente y servidor para que no haya tirones.',
         params: [
-          num('move.walkSpeed', 'Velocidad al caminar', 64, 30, 200, 1, {
+          num('move.walkSpeed', 'Velocidad al caminar', 24, 8, 120, 1, {
             unit: 'u/s',
             sync: true,
             hint: 'Velocidad punta: se alcanza acelerando, no de golpe.',

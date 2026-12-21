@@ -680,6 +680,7 @@ async function startMatch(msg) {
   ui.hideScreens();
   hud.show(true);
   hud.setMinimapWorld(gameView.world.minimap, gameView.world.size);
+  hud.setPlaces(gameView.worldData?.estructuras?.desc?.landmarks || []);
   hud.setPlayerName(selfInfo?.name || ui.getName() || 'Mago');
   hud.toast(
     msg.resume ? 'De vuelta en la partida. Tu mago sigue en pie' : 'Recoge cristales y combina dos elementos',
@@ -712,6 +713,11 @@ window.addEventListener('keydown', (event) => {
   if (isTyping()) return;
   if (admin.isOpen()) return;
   if (event.code === 'Escape') {
+    if (hud.mapOpen) {
+      event.preventDefault();
+      hud.toggleWorldMap(false);
+      return;
+    }
     if (inMatch && !matchEnded) {
       event.preventDefault();
       setPaused(!paused);
@@ -719,6 +725,11 @@ window.addEventListener('keydown', (event) => {
     return;
   }
   if (!inMatch || matchEnded) return;
+  if (event.code === 'KeyM') {
+    event.preventDefault();
+    if (hud.toggleWorldMap()) hud.drawWorldMap(lastSnapshot, selfId);
+    return;
+  }
   if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(event.code)) {
     event.preventDefault();
   }
@@ -1142,6 +1153,7 @@ function loop(now) {
     updateNameplates();
     updateSpectate();
     updateAimCursor();
+    if (hud.mapOpen) hud.drawWorldMap(lastSnapshot, selfId);
 
     // El sonido del paso sale del propio ciclo de andar: suena cuando el pie
     // apoya y el ritmo cambia solo al pasar de caminar a correr.

@@ -14,26 +14,27 @@ export function normalizeInput(mx, mz) {
 // escalones de las estructuras, pero no se trepa un muro de golpe.
 export const MAX_STEP_HEIGHT = 1.35;
 
-export function canTraverse(world, x, z, radius, fromX, fromZ) {
+export function canTraverse(world, x, z, radius, fromX, fromZ, fromY) {
   if (fromX !== undefined && world.floorAt) {
-    const targetFloor = world.floorAt(x, z);
-    const fromFloor = world.floorAt(fromX, fromZ);
+    const baseY = typeof fromY === 'number' ? fromY : world.heightAt(fromX, fromZ, -1e9);
+    const targetFloor = world.floorAt(x, z, baseY);
+    const fromFloor = world.floorAt(fromX, fromZ, baseY);
     if (targetFloor !== null || fromFloor !== null) {
-      const climb = world.heightAt(x, z) - world.heightAt(fromX, fromZ);
+      const climb = world.heightAt(x, z, baseY) - baseY;
       if (climb > MAX_STEP_HEIGHT) return false;
     }
   }
-  if (world.canStand(x, z, radius)) return true;
+  if (world.canStand(x, z, radius, fromY)) return true;
   if (world.canSwim && world.canSwim(x, z, radius)) return true;
   if (world.canWade && world.canWade(x, z, radius)) return true;
   return false;
 }
 
-export function moveWithCollision(world, x, z, dx, dz, radius) {
+export function moveWithCollision(world, x, z, dx, dz, radius, fromY) {
   const nx = x + dx;
   const nz = z + dz;
   if (dx === 0 && dz === 0) return { x, z };
-  const ok = (tx, tz) => canTraverse(world, tx, tz, radius, x, z);
+  const ok = (tx, tz) => canTraverse(world, tx, tz, radius, x, z, fromY);
   if (ok(nx, nz)) return { x: nx, z: nz };
   if (dx !== 0 && ok(x + dx, z)) return { x: x + dx, z };
   if (dz !== 0 && ok(x, z + dz)) return { x, z: z + dz };
@@ -121,10 +122,17 @@ export function stepMotion(world, body, wishX, wishZ, speed, tuning, dt) {
     body.mvZ += dvz * step;
   }
 
-  const res = moveWithCollision(world, body.x, body.z, body.mvX * dt, body.mvZ * dt, tuning.radius ?? 2);
+  // Altura del suelo actual: viaja con el cuerpo para que cliente y servidor
+  // elijan el mismo piso al subir escalones o entrar bajo un tejado.
+  const groundBefore =
+    typeof body.groundY === 'number' ? body.groundY : world.heightAt(body.x, body.z, -1e9);
+  // Si el cuerpo cambió de sitio (reaparición), la altura vieja no vale.
+  const startGround = Math.abs(world.heightAt(body.x, body.z, groundBefore) - groundBefore) > 6 ? world.heightAt(body.x, body.z, -1e9) : groundBefore;
+  const res = moveWithCollision(world, body.x, body.z, body.mvX * dt, body.mvZ * dt, tuning.radius ?? 2, startGround);
   const moved = Math.hypot(res.x - body.x, res.z - body.z);
   body.x = res.x;
   body.z = res.z;
+  body.groundY = world.heightAt(body.x, body.z, startGround);
   const leftover = Math.hypot(body.mvX, body.mvZ);
   const expected = leftover * dt;
   if (expected > 0.05 && moved < expected * 0.4) {

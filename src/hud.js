@@ -8,6 +8,7 @@ import {
   WORLD_SIZE,
   comboFor,
 } from '../shared/constants.js';
+import { placeName } from '../shared/placeNames.js';
 
 const ICONS = {
   fire: '🔥', water: '💧', wind: '🌀', earth: '🪨',
@@ -80,6 +81,11 @@ export class HUD {
     this.selfId = 0;
     this.pickups = null;
     this.minimapBg = null;
+    this.mapOverlay = $('world-map');
+    this.mapCanvas = $('world-map-canvas');
+    this.mapContext = this.mapCanvas ? this.mapCanvas.getContext('2d') : null;
+    this.mapOpen = false;
+    this.places = [];
     this.stormAmount = 0;
     this.slotCache = [null, null];
     this.slotCdCache = [null, null];
@@ -102,6 +108,7 @@ export class HUD {
   }
 
   reset() {
+    this.toggleWorldMap(false);
     this.slotCache = [null, null];
     this.slotCdCache = [null, null];
     this.lastSelf = null;
@@ -153,6 +160,130 @@ export class HUD {
 
   setRegion(regionKey) {
     this.regionLabel.textContent = REGION_NAMES[regionKey] || 'La isla';
+  }
+
+  // Lugares del mapa importado para rotular el minimapa y el mapa grande.
+  setPlaces(landmarks) {
+    this.places = (landmarks || [])
+      .filter((l) => l && Number.isFinite(l.x) && Number.isFinite(l.z))
+      .map((l) => ({ id: l.id, name: placeName(l.id), x: l.x, z: l.z }));
+  }
+
+  toggleWorldMap(force) {
+    const open = typeof force === 'boolean' ? force : !this.mapOpen;
+    this.mapOpen = open;
+    this.mapOverlay?.classList.toggle('hidden', !open);
+    return open;
+  }
+
+  drawPlaceLabels(ctx, toMap, { size, font, big = false }) {
+    if (!this.places.length) return;
+    ctx.save();
+    ctx.font = font;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    for (const place of this.places) {
+      const pos = toMap(place.x, place.z);
+      if (pos.x < 2 || pos.y < 2 || pos.x > size - 2 || pos.y > size - 2) continue;
+      // En el minimapa solo se rotulan los lugares principales: los 20 puntos
+      // de interés se ven como puntos y su nombre sale en el mapa grande.
+      if (!big && place.id.startsWith('poi')) {
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, 1.4, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 240, 190, 0.9)';
+        ctx.fill();
+        continue;
+      }
+      ctx.lineWidth = big ? 3 : 2;
+      ctx.strokeStyle = 'rgba(8, 10, 24, 0.9)';
+      ctx.strokeText(place.name, pos.x, pos.y);
+      ctx.fillStyle = big ? '#ffe7a8' : 'rgba(255, 244, 214, 0.95)';
+      ctx.fillText(place.name, pos.x, pos.y);
+    }
+    ctx.restore();
+  }
+
+  drawWorldMap(snap, selfId) {
+    const ctx = this.mapContext;
+    if (!ctx || !this.mapOpen) return;
+    const size = this.mapCanvas.width;
+    const worldSize = this.worldSize || WORLD_SIZE;
+    const scale = size / worldSize;
+    const half = worldSize / 2;
+    const toMap = (x, z) => ({ x: (x + half) * scale, y: (z + half) * scale });
+    if (this.minimapBg) {
+      ctx.clearRect(0, 0, size, size);
+      ctx.drawImage(this.minimapBg, 0, 0, size, size);
+    } else {
+      ctx.fillStyle = '#152238';
+      ctx.fillRect(0, 0, size, size);
+    }
+    const storm = snap?.storm;
+    if (storm) {
+      const center = toMap(storm.cx, storm.cz);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, size, size);
+      ctx.arc(center.x, center.y, storm.r * scale, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(20, 6, 40, 0.45)';
+      ctx.fill('evenodd');
+      ctx.restore();
+      if (storm.next) {
+        const next = toMap(storm.next.x, storm.next.z);
+        ctx.beginPath();
+        ctx.setLineDash([8, 8]);
+        ctx.strokeStyle = 'rgba(143, 232, 255, 0.9)';
+        ctx.lineWidth = 2.5;
+        ctx.arc(next.x, next.y, storm.next.r * scale, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.beginPath();
+      ctx.strokeStyle = 'rgba(189, 139, 255, 0.95)';
+      ctx.lineWidth = 3.5;
+      ctx.arc(center.x, center.y, storm.r * scale, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (const place of this.places) {
+      const pos = toMap(place.x, place.z);
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, 3, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffe08a';
+      ctx.fill();
+    }
+    this.drawPlaceLabels(ctx, toMap, { size, font: 'bold 13px sans-serif', big: true });
+    if (snap) {
+      for (const p of snap.players) {
+        if (!p.al) continue;
+        const pos = toMap(p.x, p.z);
+        if (p.i === selfId) {
+          ctx.save();
+          ctx.translate(pos.x, pos.y);
+          ctx.rotate(p.yaw || 0);
+          ctx.beginPath();
+          ctx.moveTo(0, -11);
+          ctx.lineTo(8, 8);
+          ctx.lineTo(-8, 8);
+          ctx.closePath();
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#1a1230';
+          ctx.lineWidth = 2;
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255, 120, 120, 0.95)';
+          ctx.fill();
+        }
+      }
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText('N', size - 14, 20);
   }
 
   update(snap, selfId, pickups = null) {
@@ -604,6 +735,7 @@ export class HUD {
         ctx.fill();
       }
     }
+    this.drawPlaceLabels(ctx, toMap, { size, font: 'bold 8px sans-serif' });
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
     ctx.font = 'bold 9px sans-serif';
     ctx.fillText('N', size - 12, 12);

@@ -71,12 +71,16 @@ export function loadBakedMap(id, base = root) {
     if (fs.existsSync(pJsonPath) && fs.existsSync(pBinPath)) {
       const desc = JSON.parse(fs.readFileSync(pJsonPath, 'utf8'));
       const pBuffer = fs.readFileSync(pBinPath);
-      const pAligned = pBuffer.buffer.slice(pBuffer.byteOffset, pBuffer.byteOffset + pBuffer.length);
       floors = {
         ...desc,
         patches: (desc.patches || []).map((p) => ({
           ...p,
-          data: new Int16Array(pAligned, p.off, p.w * p.h),
+          offsets: new Int32Array(
+            pBuffer.buffer.slice(pBuffer.byteOffset + p.offsetsOff, pBuffer.byteOffset + p.offsetsOff + (p.w * p.h + 1) * 4)
+          ),
+          heights: new Int16Array(
+            pBuffer.buffer.slice(pBuffer.byteOffset + p.heightsOff, pBuffer.byteOffset + p.heightsOff + p.total * 2)
+          ),
         })),
       };
     }

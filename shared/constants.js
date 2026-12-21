@@ -13,7 +13,9 @@ export const MAX_MANA = 100;
 export const MAX_STAMINA = 100;
 // Velocidad punta al caminar. Se sube despacio (ver stepMotion): el mago pesa,
 // arranca y frena con inercia en vez de cambiar de dirección al instante.
-export const PLAYER_SPEED = 64;
+// Marcha tranquila: con el mago a escala humana por la isla de 8 km, correr
+// a 64 u/s se sentía como volar. Ahora se recorre a pie con calma.
+export const PLAYER_SPEED = 24;
 // El mago mide unos 2,2 u de alto (un árbol mediano mide 4 veces eso), así que
 // su radio de colisión también es pequeño.
 export const PLAYER_RADIUS = 0.65;

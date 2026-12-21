@@ -67,11 +67,11 @@ export function createBakedWorld(meta, heights, biomes, colors = null, circlesRa
     return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
   }
 
-  // Pisos de estructuras (escalones, terrazas, suelos y puentes). Van en
-  // parches locales de 2 m; fuera de ellos no hay piso de estructura.
+  // Pisos de estructuras (escalones, terrazas, suelos, tejados y puentes). Van
+  // en parches locales de 2 m y cada celda guarda una lista ordenada de alturas:
+  // una ciudad puede tener suelo a nivel del terreno y tejado encima.
   const floorPatches = floorsRaw && Array.isArray(floorsRaw.patches) ? floorsRaw.patches : [];
   const floorCell = floorsRaw?.cell || 2;
-  const floorNone = floorsRaw?.none ?? -32768;
   const floorPrecision = floorsRaw?.precision || 10;
   const floorBucket = 128;
   const floorIndex = new Map();
@@ -93,7 +93,7 @@ export function createBakedWorld(meta, heights, biomes, colors = null, circlesRa
     }
   }
 
-  function floorAt(x, z) {
+  function floorLayersAt(x, z) {
     if (!floorPatches.length) return null;
     const list = floorIndex.get(Math.floor(z / floorBucket) * 100000 + Math.floor(x / floorBucket));
     if (!list) return null;
@@ -102,17 +102,39 @@ export function createBakedWorld(meta, heights, biomes, colors = null, circlesRa
       const ix = Math.floor((x - p.x0) / floorCell);
       const iz = Math.floor((z - p.z0) / floorCell);
       if (ix < 0 || iz < 0 || ix >= p.w || iz >= p.h) continue;
-      const v = p.data[iz * p.w + ix];
-      if (v !== floorNone) return v / floorPrecision;
+      const k = iz * p.w + ix;
+      const a = p.offsets[k];
+      const b = p.offsets[k + 1];
+      if (b <= a) return null;
+      return { heights: p.heights, a, b };
     }
     return null;
   }
 
-  // Altura del suelo que pisa el mago: el piso de la estructura si lo hay y
-  // queda por encima del terreno; si no, el terreno.
-  function heightAt(x, z) {
+  // Piso más alto que el mago alcanza desde `refY` (deja subir escalones de
+  // hasta 1,35 u). Sin referencia devuelve el piso más bajo de la celda.
+  const FLOOR_STEP = 1.35;
+  function floorAt(x, z, refY = null, step = FLOOR_STEP) {
+    const layers = floorLayersAt(x, z);
+    if (!layers) return null;
+    if (refY === null || refY === undefined) return layers.heights[layers.a] / floorPrecision;
+    const limit = refY + step;
+    let best = null;
+    for (let k = layers.a; k < layers.b; k++) {
+      const v = layers.heights[k] / floorPrecision;
+      if (v <= limit) best = v;
+      else break;
+    }
+    return best;
+  }
+
+  // Altura del suelo que pisa el mago. Con `refY` sube por escalones y ignora
+  // los tejados que quedan por encima de su cabeza; sin `refY` se queda en el
+  // terreno para cámaras y cálculos generales.
+  function heightAt(x, z, refY = undefined) {
     const base = terrainAt(x, z);
-    const floor = floorAt(x, z);
+    if (refY === undefined) return base;
+    const floor = floorAt(x, z, refY);
     return floor !== null && floor > base ? floor : base;
   }
 
@@ -149,7 +171,7 @@ export function createBakedWorld(meta, heights, biomes, colors = null, circlesRa
   }
 
   function depthAt(x, z) {
-    return seaLevel - heightAt(x, z);
+    return seaLevel - terrainAt(x, z);
   }
 
   function isWater(x, z) {
@@ -215,10 +237,10 @@ export function createBakedWorld(meta, heights, biomes, colors = null, circlesRa
   }
 
   function canStand(x, z, radius = 2) {
-    // Sobre un piso de estructura (escalón, terraza, puente) se puede estar
-    // aunque debajo haya agua o el círculo de colisión del muro pise esa zona.
-    const floor = floorAt(x, z);
-    if (floor !== null && floor > terrainAt(x, z)) return inBounds(x, z);
+    // Dentro de una estructura (bajo un tejado, en una terraza, escalera o
+    // puente) se puede estar aunque los círculos de colisión del documento
+    // tapicen el interior; la altura la decide floorAt/heightAt.
+    if (floorLayersAt(x, z)) return inBounds(x, z);
     if (terrainBlocked(x, z)) return false;
     const r = radius * 0.55;
     if (

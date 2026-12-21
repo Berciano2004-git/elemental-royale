@@ -73,7 +73,8 @@ export async function cargarMapa(id) {
           ...desc,
           patches: (desc.patches || []).map((p) => ({
             ...p,
-            data: new Int16Array(pBin, p.off, p.w * p.h),
+            offsets: new Int32Array(pBin.slice(p.offsetsOff, p.offsetsOff + (p.w * p.h + 1) * 4)),
+            heights: new Int16Array(pBin.slice(p.heightsOff, p.heightsOff + p.total * 2)),
           })),
         };
       }

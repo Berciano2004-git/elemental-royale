@@ -674,7 +674,13 @@ export class GameView {
 
       // Misma función que corre el servidor: si la predicción usara otra
       // fórmula, cada instantánea corregiría al mago a tirones.
-      const body = { x: this.selfPred.x, z: this.selfPred.z, mvX: this.mvX, mvZ: this.mvZ };
+      const body = {
+        x: this.selfPred.x,
+        z: this.selfPred.z,
+        mvX: this.mvX,
+        mvZ: this.mvZ,
+        groundY: typeof this.selfGroundY === 'number' ? this.selfGroundY : selfState.lastGroundY,
+      };
       const step = stepMotion(
         this.worldData,
         body,
@@ -695,6 +701,7 @@ export class GameView {
       this.selfPred.z = body.z;
       this.mvX = body.mvX;
       this.mvZ = body.mvZ;
+      this.selfGroundY = body.groundY;
       this.selfMoving = step.moving;
       selfState.targetYaw = aimYaw;
       selfState.x = this.selfPred.x;
@@ -759,7 +766,8 @@ export class GameView {
       if (!state.alive && state.deadAt >= 0 && time - state.deadAt > 2.4) {
         state.model.group.visible = false;
       }
-      const groundY = this.worldData.heightAt(state.x, state.z);
+      const refGround = state.isSelf && typeof this.selfGroundY === 'number' ? this.selfGroundY : state.lastGroundY;
+      const groundY = this.worldData.heightAt(state.x, state.z, refGround);
       if (this.adminFlag('physics.groundSnap', true) || state.lastGroundY === undefined) {
         state.lastGroundY = groundY;
       }
@@ -1022,7 +1030,7 @@ export class GameView {
     if (this.firstPerson && selfState && selfState.alive) {
       // El ojo está a 0.645 de la altura del mago (modelo de 4.5 unidades). El
       // balanceo es corto y vertical: sugiere el paso sin marear.
-      const groundY = this.worldData.heightAt(this.selfPred.x, this.selfPred.z);
+      const groundY = this.worldData.heightAt(this.selfPred.x, this.selfPred.z, selfState.lastGroundY);
       const scale = this.characterScaleY();
       // Nadando el ojo se queda justo por encima de la superficie, no a dos
       // metros bajo el agua.
@@ -1104,7 +1112,7 @@ export class GameView {
     const horiz = distance * cos;
     const camX = targetX + dirX * horiz;
     const camZ = targetZ + dirZ * horiz;
-    const groundY = this.worldData.heightAt(targetX, targetZ);
+    const groundY = this.worldData.heightAt(targetX, targetZ, selfState ? selfState.lastGroundY : undefined);
     const camGround = this.worldData.heightAt(camX, camZ);
     const extra = this.adminValue('camera.height', 0);
     const desired = new THREE.Vector3(

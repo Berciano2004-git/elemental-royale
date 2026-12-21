@@ -2390,3 +2390,56 @@ kbd {
 .swim-cine.active .swim-skip {
   opacity: 1;
 }
+
+/* Mapa grande de la isla (tecla M) */
+.world-map {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(4, 7, 18, 0.72);
+  backdrop-filter: blur(3px);
+}
+
+.world-map.hidden {
+  display: none;
+}
+
+.world-map-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 18px;
+  max-width: min(92vw, 780px);
+  max-height: 94vh;
+}
+
+.world-map-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  color: #f3e9c8;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+}
+
+.world-map-head span {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(226, 239, 255, 0.6);
+}
+
+#world-map-canvas {
+  display: block;
+  width: min(78vmin, 700px);
+  height: min(78vmin, 700px);
+  border-radius: 12px;
+  border: 1px solid rgba(243, 201, 107, 0.28);
+  background: #152238;
+}

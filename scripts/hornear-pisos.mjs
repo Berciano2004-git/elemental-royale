@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Hornea los pisos transitables de las estructuras del mapa importado.
 // Recorre las caras mirando hacia arriba de cada lugar (escalones, terrazas,
-// suelos y puentes) y las guarda en una rejilla por lugar (pisos.bin +
-// pisos.json). Cliente y servidor la usan a través de shared/mapabaked.js para
-// que el mago pueda subir escaleras y caminar sobre las estructuras.
+// suelos, tejados y puentes) y guarda, por celda de 2 m, la lista ordenada de
+// alturas pisables (pisos.bin + pisos.json). Así una misma celda puede tener el
+// suelo de una ciudad y su tejado encima: cliente y servidor eligen el piso más
+// alto que se alcanza desde la altura actual del mago.
 //
 // Uso: node scripts/hornear-pisos.mjs --mapa=aventura
 
@@ -22,7 +23,7 @@ for (const raw of process.argv.slice(2)) {
 const id = args.mapa || 'aventura';
 const dir = path.join(root, 'assets', 'maps', id);
 const CELL = 2; // metros por celda de piso
-const NONE = -32768;
+const PRECISION = 10; // alturas en decímetros
 const ROLES = ['std', 'basic', 'cry'];
 
 const meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8'));
@@ -56,7 +57,7 @@ function terrainAt(x, z) {
 const patches = [];
 const chunks = [];
 let byteOffset = 0;
-let totalCells = 0;
+let totalHeightsAll = 0;
 
 for (const item of [...(desc.landmarks || []), ...(desc.bridges || [])]) {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -91,7 +92,7 @@ for (const item of [...(desc.landmarks || []), ...(desc.bridges || [])]) {
   const z0 = Math.floor(minZ / CELL) * CELL;
   const w = Math.ceil((maxX - x0) / CELL) + 1;
   const h = Math.ceil((maxZ - z0) / CELL) + 1;
-  const data = new Int16Array(w * h).fill(NONE);
+  const lists = new Array(w * h);
   let any = false;
 
   for (const { world, idx } of geo) {
@@ -129,29 +130,74 @@ for (const item of [...(desc.landmarks || []), ...(desc.bridges || [])]) {
           const py = wa * ay + wb * by + wc * cy;
           const ground = terrainAt(px, pz);
           if (py < ground + 0.2) continue;
-          const value = Math.round(py * 10);
+          const value = Math.round(py * PRECISION);
           const k = iz * w + ix;
-          if (value > data[k]) {
-            data[k] = value;
-            any = true;
-          }
+          let list = lists[k];
+          if (!list) lists[k] = list = [];
+          if (list.length < 24) list.push(value);
+          any = true;
         }
       }
     }
   }
   if (!any) continue;
-  patches.push({ id: item.id, x0, z0, w, h, off: byteOffset });
-  chunks.push(Buffer.from(data.buffer, data.byteOffset, data.byteLength));
-  byteOffset += data.byteLength;
-  totalCells += w * h;
+
+  // Lista ordenada y sin alturas repetidas (tolerancia de un decímetro).
+  const offsets = new Int32Array(w * h + 1);
+  const heights = [];
+  for (let k = 0; k < w * h; k++) {
+    offsets[k] = heights.length;
+    const list = lists[k];
+    if (!list) continue;
+    list.sort((a, b) => a - b);
+    let last = null;
+    for (const v of list) {
+      if (last !== null && v - last < 2) continue;
+      heights.push(v);
+      last = v;
+    }
+  }
+  offsets[w * h] = heights.length;
+  if (!heights.length) continue;
+
+  const hArr = Int16Array.from(heights);
+  const offsetsBuf = Buffer.from(offsets.buffer, offsets.byteOffset, offsets.byteLength);
+  const heightsBuf = Buffer.from(hArr.buffer, hArr.byteOffset, hArr.byteLength);
+  const offsetsOff = byteOffset;
+  chunks.push(offsetsBuf);
+  byteOffset += offsetsBuf.byteLength;
+  if (byteOffset % 4) {
+    const pad = Buffer.alloc(4 - (byteOffset % 4));
+    chunks.push(pad);
+    byteOffset += pad.byteLength;
+  }
+  const heightsOff = byteOffset;
+  chunks.push(heightsBuf);
+  byteOffset += heightsBuf.byteLength;
+  if (byteOffset % 4) {
+    const pad = Buffer.alloc(4 - (byteOffset % 4));
+    chunks.push(pad);
+    byteOffset += pad.byteLength;
+  }
+  patches.push({ id: item.id, x0, z0, w, h, offsetsOff, heightsOff, total: heights.length });
+  totalHeightsAll += heights.length;
 }
 
 fs.writeFileSync(path.join(dir, 'pisos.bin'), Buffer.concat(chunks));
 const out = {
+  version: 2,
   cell: CELL,
-  precision: 10,
-  none: NONE,
-  patches: patches.map((p) => ({ id: p.id, x0: p.x0, z0: p.z0, w: p.w, h: p.h, off: p.off })),
+  precision: PRECISION,
+  patches: patches.map((p) => ({
+    id: p.id,
+    x0: p.x0,
+    z0: p.z0,
+    w: p.w,
+    h: p.h,
+    offsetsOff: p.offsetsOff,
+    heightsOff: p.heightsOff,
+    total: p.total,
+  })),
 };
 fs.writeFileSync(path.join(dir, 'pisos.json'), JSON.stringify(out));
 
@@ -159,4 +205,4 @@ meta.pisos = patches.length > 0;
 meta.generado = new Date().toISOString();
 fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(meta, null, 2) + '\n');
 
-console.log(`pisos: ${patches.length} lugares · ${totalCells} celdas · ${(byteOffset / 1024).toFixed(0)} KB`);
+console.log(`pisos: ${patches.length} lugares · ${totalHeightsAll} alturas · ${(byteOffset / 1024).toFixed(0)} KB`);

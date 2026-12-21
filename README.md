@@ -80,6 +80,7 @@ entorno y las comprobaciones están en **[DESPLIEGUE.md](DESPLIEGUE.md)**.
 | **Espacio** | Saltar (también salta la cinemática de nado) |
 | **Shift** | Correr, consume aguante |
 | **V** | Cambiar de vista: primera persona (principal) / tercera persona (secundaria) |
+| **M** | Abrir o cerrar el mapa de la isla con los nombres de los lugares |
 | **Ñ** | Consola del Archimago (reconfigurable) |
 | **Rueda** | Acercar / alejar la cámara en tercera persona |
 | **Tab** | Pausa y grimorio de poderes |
@@ -189,6 +190,7 @@ procedural de siempre, que cada partida genera distinta a partir de una semilla:
   legendarios) para decidir si merece la pena desviarse.
 - **Tormenta arcana** en seis fases: daño creciente, círculo actual en morado y siguiente
   círculo marcado en el minimapa. El HUD indica los metros que faltan hasta el borde seguro.
+  El **minimapa** rotula los lugares del mapa y con **M** se abre el mapa grande de la isla.
 
 ### Mapas importados
 
