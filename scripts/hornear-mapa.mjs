@@ -7,6 +7,7 @@
 //   node scripts/hornear-mapa.mjs                        # mapa sintético de 8 x 8 km
 //   node scripts/hornear-mapa.mjs --tamano=8000 --celdas=512 --salida=assets/maps/test-8km
 //   node scripts/hornear-mapa.mjs --fuente=alturas.png --tamano=8000 --salida=assets/maps/mi-mapa
+//   node scripts/hornear-mapa.mjs --fuente=aventura --salida=assets/maps/aventura
 //
 // La fuente `alturas.png` es un mapa de altura en escala de grises (negro = la
 // cota mínima, blanco = la máxima). La fuente `sintetico` genera una isla de
@@ -16,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { generarAventura } from './mapa-aventura.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -27,7 +29,8 @@ for (const raw of process.argv.slice(2)) {
 }
 
 const fuente = args.fuente || 'sintetico';
-const size = Number(args.tamano || 8000);
+// La isla de «aventura» mide 8 km fijos: su relieve usa esas medidas.
+const size = fuente === 'aventura' ? 8000 : Number(args.tamano || 8000);
 const cells = Number(args.celdas || 512);
 const salida = path.resolve(root, args.salida || 'assets/maps/test-8km');
 const id = path.basename(salida);
@@ -271,15 +274,23 @@ function construirApariciones(heights, colisiones) {
 
 async function main() {
   const inicio = Date.now();
-  const { heights, moisture } = fuente === 'sintetico' ? sintetico() : await desdePng(path.resolve(root, args.fuente));
-
-  const biomes = new Uint8Array(cells * cells);
+  let heights;
+  let biomes;
+  if (fuente === 'aventura') {
+    const mapa = await generarAventura({ cells });
+    heights = mapa.heights;
+    biomes = mapa.biomes;
+  } else {
+    const datos = fuente === 'sintetico' ? sintetico() : await desdePng(path.resolve(root, args.fuente));
+    heights = datos.heights;
+    biomes = new Uint8Array(cells * cells);
+    for (let i = 0; i < heights.length; i++) biomes[i] = biomaDe(heights[i], datos.moisture[i]);
+  }
   let minHeight = Infinity;
   let maxHeight = -Infinity;
   for (let i = 0; i < heights.length; i++) {
     minHeight = Math.min(minHeight, heights[i]);
     maxHeight = Math.max(maxHeight, heights[i]);
-    biomes[i] = biomaDe(heights[i], moisture[i]);
   }
 
   const colisiones = fuente === 'sintetico' ? construirEstructuras(heights) : [];
@@ -297,7 +308,7 @@ async function main() {
 
   const meta = {
     id,
-    name: fuente === 'sintetico' ? 'Mapa de prueba 8 × 8 km' : path.basename(args.fuente),
+    name: fuente === 'sintetico' ? 'Mapa de prueba 8 × 8 km' : fuente === 'aventura' ? 'Mapa de Aventura' : path.basename(args.fuente),
     fuente,
     size,
     cells,
