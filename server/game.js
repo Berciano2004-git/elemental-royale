@@ -870,9 +870,12 @@ function createRoom(options = {}) {
     beach: ['water', 'water', 'wind'],
     water: ['water', 'water', 'ice'],
     highland: ['wind', 'lightning', 'earth'],
-    mountain: ['lightning', 'ice', 'wind'],
-    snow: ['ice', 'ice', 'water'],
+    mountain: ['lightning', 'lightning', 'ice', 'wind'],
+    snow: ['ice', 'ice', 'ice'],
   };
+  // Mínimo de cristales de poder por bioma escaso (nieve y alta montaña tienen
+  // poca superficie pisable y el reparto al azar casi no les tocaba).
+  const BIOME_POWER_TARGETS = { snow: 80, mountain: 120 };
   // Poder fijo de cada lugar: la Grieta del Vacío da oscuridad, el Templo
   // Antiguo viento, etc.
   const PLACE_ELEMENTS = {
@@ -952,6 +955,60 @@ function createRoom(options = {}) {
       spawnPickup('power', elementForBiome(biome), rollRarity(), near.x, near.z);
       const nearHeal = findOpenSpot(world, spawn.x, spawn.z, Math.random, 14);
       spawnPickup('heal', null, 'common', nearHeal.x, nearHeal.z);
+    }
+
+    fillScarceBiomeCrystals(world);
+  }
+
+  // Completa nieve y montaña hasta su cupo de cristales de poder. Recorre el
+  // mapa en una rejilla de 20 m, baraja los puntos pisables de cada bioma y
+  // los coloca con la misma separación mínima que el resto (30 m).
+  function fillScarceBiomeCrystals(world) {
+    if (typeof world.biomeAt !== 'function') return;
+    const need = {};
+    const have = {};
+    for (const biome of Object.keys(BIOME_POWER_TARGETS)) have[biome] = 0;
+    for (const p of state.pickups) {
+      if (p.kind !== 'power') continue;
+      const biome = world.biomeAt(p.x, p.z);
+      if (biome in have) have[biome] += 1;
+    }
+    let any = false;
+    for (const biome of Object.keys(BIOME_POWER_TARGETS)) {
+      need[biome] = Math.max(0, BIOME_POWER_TARGETS[biome] - have[biome]);
+      if (need[biome] > 0) any = true;
+    }
+    if (!any) return;
+
+    const half = world.halfSize ?? HALF_WORLD;
+    const lim = half - 60;
+    const step = 20;
+    const cands = {};
+    for (const biome of Object.keys(need)) if (need[biome] > 0) cands[biome] = [];
+    for (let x = -lim; x <= lim; x += step) {
+      for (let z = -lim; z <= lim; z += step) {
+        const biome = world.biomeAt(x, z);
+        const list = cands[biome];
+        if (!list) continue;
+        if (!world.canStand(x, z, 1.6)) continue;
+        list.push({ x, z });
+      }
+    }
+    for (const biome of Object.keys(cands)) {
+      const list = cands[biome];
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = (Math.random() * (i + 1)) | 0;
+        const tmp = list[i];
+        list[i] = list[j];
+        list[j] = tmp;
+      }
+      let added = 0;
+      for (const c of list) {
+        if (added >= need[biome]) break;
+        if (state.pickups.some((p) => Math.hypot(p.x - c.x, p.z - c.z) < 30)) continue;
+        spawnPickup('power', elementForBiome(biome), rollRarity(), c.x, c.z);
+        added += 1;
+      }
     }
   }
 
