@@ -312,8 +312,13 @@ export class Viewmodel {
     const leanTarget = THREE.MathUtils.clamp(info.turn || 0, -1, 1) * 0.06;
     this.lean += (leanTarget - this.lean) * Math.min(1, dt * 8);
 
-    this.rig.position.set(sway * 0.8, bob + idle - swim * 0.07, -punch * 0.05);
-    this.rig.rotation.set(-punch * 0.2 - swim * 0.12, sway * 0.5, this.lean + sway * 1.4);
+    // Nadando solo se hunde un poco y flota: con el desplazamiento antiguo
+    // (0,07 hacia abajo y 0,12 rad de inclinación) las manos y el asta salían
+    // por debajo del borde de la pantalla.
+    const float = Math.sin(t * 2.6) * 0.008;
+    const tilt = Math.sin(t * 1.3) * 0.018;
+    this.rig.position.set(sway * 0.8, bob + idle + swim * (float - 0.02), -punch * 0.05);
+    this.rig.rotation.set(-punch * 0.2 - swim * 0.05, sway * 0.5, this.lean + sway * 1.4 + swim * tilt);
 
     // El báculo y la mano que lo sujeta acompañan al cuerpo; en el golpe se
     // echan atrás juntos y luego vuelven.
