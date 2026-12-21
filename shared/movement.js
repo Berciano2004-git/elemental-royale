@@ -14,9 +14,21 @@ export function normalizeInput(mx, mz) {
 // escalones de las estructuras, pero no se trepa un muro de golpe.
 export const MAX_STEP_HEIGHT = 1.35;
 
+// ¿Hay que nadar en (x,z)? Solo con agua profunda y sin un piso a la altura del
+// cuerpo: sobre un puente o una terraza se camina aunque debajo corra el río.
+export function isSwimmingAt(world, x, z, refY, swimDepth) {
+  if (world.depthAt(x, z) <= swimDepth) return false;
+  if (world.floorAt) {
+    const ref = typeof refY === 'number' && Number.isFinite(refY) ? refY : world.heightAt(x, z, -1e9);
+    if (world.floorAt(x, z, ref) !== null) return false;
+  }
+  return true;
+}
+
 export function canTraverse(world, x, z, radius, fromX, fromZ, fromY) {
+  let baseY = typeof fromY === 'number' ? fromY : null;
   if (fromX !== undefined && world.floorAt) {
-    const baseY = typeof fromY === 'number' ? fromY : world.heightAt(fromX, fromZ, -1e9);
+    if (baseY === null) baseY = world.heightAt(fromX, fromZ, -1e9);
     const targetFloor = world.floorAt(x, z, baseY);
     const fromFloor = world.floorAt(fromX, fromZ, baseY);
     if (targetFloor !== null || fromFloor !== null) {
@@ -24,6 +36,7 @@ export function canTraverse(world, x, z, radius, fromX, fromZ, fromY) {
       if (climb > MAX_STEP_HEIGHT) return false;
     }
   }
+  if (world.bridgeRailBlocked && world.bridgeRailBlocked(x, z, baseY === null ? undefined : baseY)) return false;
   if (world.canStand(x, z, radius, fromY)) return true;
   if (world.canSwim && world.canSwim(x, z, radius)) return true;
   if (world.canWade && world.canWade(x, z, radius)) return true;

@@ -10,7 +10,7 @@ import {
   SWIM_DEPTH,
   SWIM_SPEED_MULT,
 } from '../../shared/constants.js';
-import { normalizeInput, stepMotion } from '../../shared/movement.js';
+import { isSwimmingAt, normalizeInput, stepMotion } from '../../shared/movement.js';
 import { createWorld } from '../../shared/worldgen.js';
 import { cargarMapa } from './mapas.js';
 import { WorldView } from './world.js';
@@ -649,7 +649,8 @@ export class GameView {
 
       // Mismo criterio que el servidor: al hundirse por debajo del umbral se
       // entra en nado, se pierde sprint y salto, y la velocidad baja.
-      const swimming = this.worldData.depthAt(this.selfPred.x, this.selfPred.z) > SWIM_DEPTH;
+      const selfRefY = typeof this.selfGroundY === 'number' ? this.selfGroundY : selfState.lastGroundY;
+      const swimming = isSwimmingAt(this.worldData, this.selfPred.x, this.selfPred.z, selfRefY, SWIM_DEPTH);
       this.swimming = swimming;
       let speed = this.adminValue('move.walkSpeed', PLAYER_SPEED);
       if (swimming) {
@@ -773,7 +774,7 @@ export class GameView {
       }
       // En el agua el mago se hunde hasta el pecho; la mezcla evita el salto
       // seco al entrar y salir en la orilla.
-      const inWater = this.worldData.depthAt(state.x, state.z) > SWIM_DEPTH;
+      const inWater = isSwimmingAt(this.worldData, state.x, state.z, refGround, SWIM_DEPTH);
       const swimTarget = inWater ? 1 : 0;
       const blendRate = Math.min(1, dt * 3.4);
       state.swimBlend += (swimTarget - state.swimBlend) * blendRate;
@@ -834,10 +835,10 @@ export class GameView {
     if (this.selfMarker && selfState) {
       // Nadando el anillo sube a la superficie: si se quedara en el fondo
       // quedaría tapado por el agua y costaría seguirse la pista.
-      const ringY =
-        this.worldData.depthAt(selfState.x, selfState.z) > SWIM_DEPTH
-          ? this.worldData.waterSurface + 0.04
-          : this.worldData.heightAt(selfState.x, selfState.z) + 0.16;
+      const ringRef = typeof this.selfGroundY === 'number' ? this.selfGroundY : selfState.lastGroundY;
+      const ringY = isSwimmingAt(this.worldData, selfState.x, selfState.z, ringRef, SWIM_DEPTH)
+        ? this.worldData.waterSurface + 0.04
+        : this.worldData.heightAt(selfState.x, selfState.z, ringRef) + 0.16;
       this.selfMarker.position.set(selfState.x, ringY, selfState.z);
       this.selfMarker.visible = selfState.alive && !this.firstPerson;
       this.selfMarkerMaterial.opacity = 0.38 + Math.sin(time * 3) * 0.1;

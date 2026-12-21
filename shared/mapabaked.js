@@ -93,6 +93,39 @@ export function createBakedWorld(meta, heights, biomes, colors = null, circlesRa
     }
   }
 
+  // Puentes: perfil del arco para la barrera de barandillas y el piso limpio.
+  const bridges = floorsRaw && Array.isArray(floorsRaw.bridges) ? floorsRaw.bridges : [];
+  function bridgeDeckY(b, lx) {
+    const prof = b.profile;
+    if (!prof || !prof.length) return null;
+    const f = (lx - b.prof0) / b.profStep;
+    const i = Math.max(0, Math.min(prof.length - 2, Math.floor(f)));
+    const t = Math.max(0, Math.min(1, f - i));
+    const a = prof[i] / floorPrecision;
+    const c = prof[Math.min(prof.length - 1, i + 1)] / floorPrecision;
+    return a + (c - a) * t;
+  }
+
+  // Las barandillas de un puente no se atraviesan: si el mago va a la altura
+  // de la pasarela, la banda lateral junto a los remates le frena. Un nadador
+  // que pasa por debajo (muy lejos de esa altura) no se ve afectado.
+  function bridgeRailBlocked(x, z, fromY) {
+    if (!bridges.length) return false;
+    for (const b of bridges) {
+      const dx = x - b.x;
+      const dz = z - b.z;
+      const lx = dx * b.cos - dz * b.sin;
+      const lz = dx * b.sin + dz * b.cos;
+      if (lx < b.minX - 0.2 || lx > b.maxX + 0.2) continue;
+      const az = Math.abs(lz);
+      if (az < b.inner || az > b.outer) continue;
+      const deck = bridgeDeckY(b, lx);
+      if (typeof fromY === 'number' && deck !== null && Math.abs(fromY - deck) > 2.2) continue;
+      return true;
+    }
+    return false;
+  }
+
   function floorLayersAt(x, z) {
     if (!floorPatches.length) return null;
     const list = floorIndex.get(Math.floor(z / floorBucket) * 100000 + Math.floor(x / floorBucket));
@@ -309,6 +342,7 @@ export function createBakedWorld(meta, heights, biomes, colors = null, circlesRa
     canStand,
     canSwim,
     canWade,
+    bridgeRailBlocked,
     colliderBlocked,
     terrainBlocked,
     inBounds,

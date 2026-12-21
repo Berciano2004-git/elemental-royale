@@ -33,7 +33,7 @@ import {
 import { HALF_WORLD } from '../shared/constants.js';
 import { clamp, createWorld, elevationAt, findOpenSpot, MOUNTAIN_LEVEL } from '../shared/worldgen.js';
 import { loadBakedMap } from './mapas.js';
-import { moveWithCollision, normalizeInput, stepMotion } from '../shared/movement.js';
+import { isSwimmingAt, moveWithCollision, normalizeInput, stepMotion } from '../shared/movement.js';
 import { SWIM_DEPTH, SWIM_SPEED_MULT } from '../shared/constants.js';
 import { STYLE_COLORS } from '../shared/palette.js';
 import { updateBots } from './bots.js';
@@ -545,7 +545,8 @@ function createRoom(options = {}) {
         p.mvZ = 0;
         p.jumpY = 0;
         p.jumpV = 0;
-        p.swimming = state.world.depthAt(p.x, p.z) > SWIM_DEPTH;
+        p.groundY = state.world.heightAt(p.x, p.z, -1e9);
+        p.swimming = isSwimmingAt(state.world, p.x, p.z, p.groundY, SWIM_DEPTH);
         send(client.ws, { t: 'adminTeleport', ok: true, x: r1(p.x), z: r1(p.z), swim: p.swimming });
         break;
       }
@@ -1849,7 +1850,7 @@ function createRoom(options = {}) {
       // El agua manda: al hundirse hasta la cintura se pasa a nado, se pierde
       // el sprint y el salto, y la velocidad baja. El cliente usa el mismo
       // umbral para predecir, así que no hay tirones al entrar y salir.
-      p.swimming = s.world.depthAt(p.x, p.z) > SWIM_DEPTH;
+      p.swimming = isSwimmingAt(s.world, p.x, p.z, p.groundY, SWIM_DEPTH);
       if (p.swimming) {
         p.jumpY = 0;
         p.jumpV = 0;
