@@ -8,7 +8,7 @@ export const BIOME_NAMES = ['water', 'beach', 'desert', 'grass', 'forest', 'high
 // Humedad aproximada por bioma: el render la usa para mezclar los dos tonos.
 const BIOME_MOISTURE = [0.5, 0.55, 0.22, 0.5, 0.74, 0.44, 0.4, 0.4];
 
-export function createBakedWorld(meta, heights, biomes) {
+export function createBakedWorld(meta, heights, biomes, colors = null) {
   const size = meta.size;
   const halfSize = size / 2;
   const cells = meta.cells;
@@ -53,8 +53,11 @@ export function createBakedWorld(meta, heights, biomes) {
 
   function sampleAt(x, z) {
     const height = heightAt(x, z);
-    const index = biomeIndexAt(x, z);
-    return {
+    const ix = Math.max(0, Math.min(cells - 1, Math.round((x + halfSize) / cell - 0.5)));
+    const iz = Math.max(0, Math.min(cells - 1, Math.round((z + halfSize) / cell - 0.5)));
+    const cellIndex = iz * cells + ix;
+    const index = biomes[cellIndex] || 0;
+    const result = {
       x,
       z,
       elev: height,
@@ -62,6 +65,12 @@ export function createBakedWorld(meta, heights, biomes) {
       biome: BIOME_NAMES[index] || 'grass',
       moisture: BIOME_MOISTURE[index] ?? 0.5,
     };
+    if (colors) {
+      // Color exacto del mapa importado (RGB lineal por celda).
+      const c = cellIndex * 3;
+      result.color = [colors[c] / 255, colors[c + 1] / 255, colors[c + 2] / 255];
+    }
+    return result;
   }
 
   function depthAt(x, z) {
@@ -160,6 +169,7 @@ export function createBakedWorld(meta, heights, biomes) {
 
   return {
     baked: true,
+    hasColors: !!colors,
     mapId: meta.id || null,
     name: meta.name || meta.id || 'Mapa',
     size,

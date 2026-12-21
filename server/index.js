@@ -107,7 +107,9 @@ function serveMap(req, res) {
       return;
     }
     res.setHeader('Content-Type', MIME[path.extname(file)] || 'application/octet-stream');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    // Los mapas se rehornean en sitio: sin revalidar, el navegador sigue con
+    // el meta.json viejo durante una hora y carga un terreno que ya no toca.
+    res.setHeader('Cache-Control', 'no-cache');
     res.end(data);
   });
 }

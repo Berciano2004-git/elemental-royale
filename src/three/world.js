@@ -210,7 +210,10 @@ export class WorldView {
     // El cuadro se mantiene parecido al del mapa procedural; el tope evita que
     // un mapa de 8 km genere una malla de medio millón de vértices.
     const base = this.quality === 'low' ? 96 : this.quality === 'high' ? 190 : 140;
-    const segments = Math.min(320, Math.round(base * (this.size / WORLD_SIZE)));
+    // Un mapa importado con color exacto merece más detalle: el tope normal se
+    // queda en triángulos de 25 m y se pierden los caminos y las vetas.
+    const tope = this.worldData.hasColors ? 448 : 320;
+    const segments = Math.min(tope, Math.round(base * (this.size / WORLD_SIZE)));
     const geo = new THREE.PlaneGeometry(this.size, this.size, segments, segments);
     geo.rotateX(-Math.PI / 2);
     const position = geo.attributes.position;
@@ -224,10 +227,15 @@ export class WorldView {
       const z = position.getZ(i);
       const sample = this.sampleAt(x, z);
       position.setY(i, sample.height);
-      const palette = BIOME_COLORS[sample.biome] || BIOME_COLORS.grass;
-      const noise = Math.sin(x * 0.13 + z * 0.31) * 0.5 + Math.sin(x * 0.041 - z * 0.083) * 0.5;
-      const t = Math.min(1, Math.max(0, 0.5 + noise * 0.35 + (sample.moisture - 0.5) * 0.35));
-      color.setHex(palette[0]).lerp(temp.setHex(palette[1]), t);
+      if (sample.color) {
+        // Color exacto del mapa importado (RGB lineal por celda).
+        color.setRGB(sample.color[0], sample.color[1], sample.color[2], THREE.LinearSRGBColorSpace);
+      } else {
+        const palette = BIOME_COLORS[sample.biome] || BIOME_COLORS.grass;
+        const noise = Math.sin(x * 0.13 + z * 0.31) * 0.5 + Math.sin(x * 0.041 - z * 0.083) * 0.5;
+        const t = Math.min(1, Math.max(0, 0.5 + noise * 0.35 + (sample.moisture - 0.5) * 0.35));
+        color.setHex(palette[0]).lerp(temp.setHex(palette[1]), t);
+      }
       colors[i * 3] = color.r;
       colors[i * 3 + 1] = color.g;
       colors[i * 3 + 2] = color.b;
@@ -236,16 +244,19 @@ export class WorldView {
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
 
-    // Las pendientes fuertes se ven como roca desnuda.
-    const normals = geo.attributes.normal;
-    for (let i = 0; i < position.count; i++) {
-      const slope = 1 - normals.getY(i);
-      if (slope > 0.16) {
-        const k = Math.min(0.85, (slope - 0.16) * 2.4);
-        color.setRGB(colors[i * 3], colors[i * 3 + 1], colors[i * 3 + 2]).lerp(rockColor, k);
-        colors[i * 3] = color.r;
-        colors[i * 3 + 1] = color.g;
-        colors[i * 3 + 2] = color.b;
+    // Las pendientes fuertes se ven como roca desnuda. En un mapa importado
+    // con color exacto no se toca: el color ya viene con su roca y su ceniza.
+    if (!this.worldData.hasColors) {
+      const normals = geo.attributes.normal;
+      for (let i = 0; i < position.count; i++) {
+        const slope = 1 - normals.getY(i);
+        if (slope > 0.16) {
+          const k = Math.min(0.85, (slope - 0.16) * 2.4);
+          color.setRGB(colors[i * 3], colors[i * 3 + 1], colors[i * 3 + 2]).lerp(rockColor, k);
+          colors[i * 3] = color.r;
+          colors[i * 3 + 1] = color.g;
+          colors[i * 3 + 2] = color.b;
+        }
       }
     }
     geo.attributes.color.needsUpdate = true;
@@ -538,14 +549,18 @@ export class WorldView {
     const ctx = canvas.getContext('2d');
     const image = ctx.createImageData(size, size);
     const step = this.size / size;
+    const lin2s = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
     for (let py = 0; py < size; py++) {
       for (let px = 0; px < size; px++) {
         const x = -this.size / 2 + (px + 0.5) * step;
         const z = -this.size / 2 + (py + 0.5) * step;
         const sample = this.sampleAt(x, z);
-        const base = MINIMAP_COLORS[sample.biome] || MINIMAP_COLORS.grass;
-        const shade = 1 - Math.min(0.32, Math.max(0, sample.height) / 120);
-        const noise = (Math.sin(x * 0.31 + z * 0.17) + Math.sin(x * 0.07 - z * 0.09)) * 3;
+        // Con color exacto del mapa importado se pinta ese color, pasado a sRGB.
+        const base = sample.color
+          ? [lin2s(sample.color[0]) * 255, lin2s(sample.color[1]) * 255, lin2s(sample.color[2]) * 255]
+          : MINIMAP_COLORS[sample.biome] || MINIMAP_COLORS.grass;
+        const shade = sample.color ? 1 : 1 - Math.min(0.32, Math.max(0, sample.height) / 120);
+        const noise = sample.color ? 0 : (Math.sin(x * 0.31 + z * 0.17) + Math.sin(x * 0.07 - z * 0.09)) * 3;
         const idx = (py * size + px) * 4;
         image.data[idx] = Math.max(0, Math.min(255, base[0] * shade + noise));
         image.data[idx + 1] = Math.max(0, Math.min(255, base[1] * shade + noise));

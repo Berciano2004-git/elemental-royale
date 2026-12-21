@@ -190,19 +190,22 @@ cliente, así que nadie carga el modelo original ni el servidor necesita el moto
 ```bash
 npm run mapa:hornear                      # mapa de prueba sintético de 8 × 8 km
 npm run mapa:hornear -- --fuente=alturas.png --tamano=8000 --salida=assets/maps/mi-mapa
-npm run mapa:hornear -- --fuente=aventura --salida=assets/maps/aventura   # isla de «Mapa de Aventura»
 MAPA=test-8km npm run dev                 # arranca el juego con ese mapa
 MAPA=aventura npm run dev                 # arranca el juego en la isla de Aventura
 ```
 
-La fuente `aventura` (`scripts/mapa-aventura.mjs`) porta el relieve del documento
-«Mapa de Aventura»: isla de 8 × 8 km con costa, cordilleras, volcán con cráter, desierto de
-dunas, pantano, río con lagos, arroyo de montaña, plazas y caminos de sus 20 lugares.
-Solo hornea el terreno y sus biomas: los edificios, árboles y decorados de ese documento no
-se dibujan en el juego.
+La isla `assets/maps/aventura/` sale directamente del documento «Mapa de Aventura»: sus
+alturas y sus colores por celda se extraen ejecutando el código de ese documento en un
+navegador, así que es la misma isla de 8 × 8 km (costa, cordilleras, volcán con ceniza y
+vetas de lava, desierto de dunas, pantano, río con lagos, arroyo de montaña, plazas y
+caminos de sus 20 lugares). Los colores exactos viajan en `colores.bin` (RGB lineal por
+celda) y los usan tal cual el terreno del juego y su minimapa. Esa carpeta no la genera el
+horneado normal: son archivos ya hechos. Solo hornea el terreno y sus colores: los
+edificios, árboles y decorados de ese documento no se dibujan en el juego.
 
-Cada mapa deja en `assets/maps/<id>/` la rejilla de alturas y biomas (`terreno.bin`), las
-colisiones y los puntos de aparición (`meta.json`) y el minimapa (`minimapa.png`). La
+Cada mapa deja en `assets/maps/<id>/` la rejilla de alturas y biomas (`terreno.bin`), si
+trae color exacto (`colores.bin`), las colisiones y los puntos de aparición (`meta.json`) y
+el minimapa (`minimapa.png`). La
 tormenta, los puntos de aparición y la densidad de botín se escalan solos con el tamaño
 del mapa, y el minimapa del HUD se dibuja a esa misma escala.
 

@@ -39,7 +39,19 @@ export function loadBakedMap(id, base = root) {
   const heights = new Int16Array(heightBytes.buffer.slice(heightBytes.byteOffset, heightBytes.byteOffset + heightBytes.length));
   const biomes = new Uint8Array(buffer.subarray(cells * cells * 2));
 
-  const world = createBakedWorld(meta, heights, biomes);
+  // Colores del mapa original (RGB lineal por celda), si el mapa los trae.
+  let colors = null;
+  if (meta.colores) {
+    const colorPath = path.join(dir, 'colores.bin');
+    if (!fs.existsSync(colorPath)) throw new Error(`Falta colores.bin en el mapa «${id}»`);
+    const colorBuffer = fs.readFileSync(colorPath);
+    if (colorBuffer.length !== cells * cells * 3) {
+      throw new Error(`colores.bin de «${id}» mide ${colorBuffer.length} B y deberían ser ${cells * cells * 3} B`);
+    }
+    colors = new Uint8Array(colorBuffer);
+  }
+
+  const world = createBakedWorld(meta, heights, biomes, colors);
   cache.set(id, world);
   return world;
 }
