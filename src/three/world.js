@@ -606,19 +606,23 @@ export class WorldView {
         varying vec2 vUv;
         varying vec3 vWorld;
         void main() {
-          float band = sin(vUv.y * 9.0 - uTime * 0.9 + sin(vUv.x * 11.0 + uTime * 0.4) * 1.5) * 0.5 + 0.5;
-          float edge = smoothstep(0.0, 0.16, vUv.y) * smoothstep(1.0, 0.74, vUv.y);
+          float band = sin(vUv.y * 11.0 - uTime * 1.6 + sin(vUv.x * 13.0 + uTime * 0.7) * 1.8) * 0.5 + 0.5;
+          float streaks = sin(vUv.x * 90.0 + uTime * 2.2) * 0.5 + 0.5;
+          float edge = smoothstep(0.0, 0.1, vUv.y) * smoothstep(1.0, 0.82, vUv.y);
+          // La cima del muro arde más clara para que se lea desde lejos.
+          float crown = smoothstep(0.55, 1.0, vUv.y) * 0.35;
           float dist = distance(vWorld, cameraPosition);
-          float near = smoothstep(10.0, 40.0, dist);
-          float far = 1.0 - smoothstep(420.0, 900.0, dist);
-          vec3 color = mix(vec3(0.32, 0.14, 0.6), vec3(0.7, 0.5, 1.0), band);
-          gl_FragColor = vec4(color, (0.05 + band * 0.14) * edge * near * far);
+          float near = smoothstep(3.0, 26.0, dist);
+          float far = 1.0 - smoothstep(5200.0, 9000.0, dist);
+          vec3 color = mix(vec3(0.26, 0.07, 0.5), vec3(0.78, 0.5, 1.0), band);
+          color += vec3(0.35, 0.2, 0.55) * streaks * 0.35 + vec3(0.5, 0.35, 0.8) * crown;
+          gl_FragColor = vec4(color, (0.24 + band * 0.34 + streaks * 0.08) * edge * near * far);
         }
       `,
     });
     this.stormWall = new THREE.Mesh(wallGeometry, this.stormMaterial);
-    this.stormWall.position.y = 70;
-    this.stormWall.scale.set(1750, 160, 1750);
+    this.stormWall.position.y = 95;
+    this.stormWall.scale.set(1750, 230, 1750);
     this.stormWall.renderOrder = 2;
     this.group.add(this.stormWall);
 
@@ -627,9 +631,9 @@ export class WorldView {
     this.stormRing = new THREE.Mesh(
       ringGeo,
       new THREE.MeshBasicMaterial({
-        color: 0xb47bff,
+        color: 0xc48bff,
         transparent: true,
-        opacity: 0.7,
+        opacity: 0.9,
         side: THREE.DoubleSide,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
@@ -645,7 +649,7 @@ export class WorldView {
       new THREE.MeshBasicMaterial({
         color: 0x8fe8ff,
         transparent: true,
-        opacity: 0.28,
+        opacity: 0.5,
         side: THREE.DoubleSide,
         depthWrite: false,
         blending: THREE.AdditiveBlending,

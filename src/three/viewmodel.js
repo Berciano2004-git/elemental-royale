@@ -57,10 +57,10 @@ function finger(material, { x = 0, y = 0, z = 0, spread = 0, tiltX = 0, bends, l
 
 // Proporciones de los cuatro dedos, del índice al meñique (pulgar en -X).
 const FINGERS = [
-  { x: -0.030, lengths: [0.031, 0.022, 0.016], radius: 0.0112, spread: 0.16, curl: 0.0 },
-  { x: -0.010, lengths: [0.034, 0.024, 0.017], radius: 0.0116, spread: 0.04, curl: 0.06 },
-  { x: 0.010, lengths: [0.031, 0.022, 0.016], radius: 0.011, spread: -0.06, curl: 0.13 },
-  { x: 0.030, lengths: [0.025, 0.018, 0.013], radius: 0.0098, spread: -0.19, curl: 0.21 },
+  { x: -0.027, lengths: [0.028, 0.020, 0.014], radius: 0.0092, spread: 0.11, curl: 0.0 },
+  { x: -0.009, lengths: [0.031, 0.022, 0.015], radius: 0.0096, spread: 0.03, curl: 0.05 },
+  { x: 0.009, lengths: [0.028, 0.020, 0.014], radius: 0.0091, spread: -0.04, curl: 0.11 },
+  { x: 0.027, lengths: [0.022, 0.016, 0.012], radius: 0.0081, spread: -0.13, curl: 0.18 },
 ];
 
 // Mano low-poly: palma de ocho caras estrechada en la muñeca, eminencia del
@@ -71,20 +71,20 @@ function makeHand(material, { grip = false, mirror = false, scale = 1 } = {}) {
   const group = new THREE.Group();
   const side = mirror ? -1 : 1;
 
-  const palm = new THREE.Mesh(new THREE.CylinderGeometry(0.041 * scale, 0.031 * scale, 0.088 * scale, 8, 1), material);
-  palm.scale.z = 0.46;
-  palm.position.y = -0.004 * scale;
+  const palm = new THREE.Mesh(new THREE.CylinderGeometry(0.036 * scale, 0.027 * scale, 0.078 * scale, 8, 1), material);
+  palm.scale.z = 0.44;
+  palm.position.y = -0.002 * scale;
   group.add(palm);
 
   // Eminencia del pulgar: abulta el canto de la palma donde nace el pulgar.
-  const thenar = new THREE.Mesh(new THREE.IcosahedronGeometry(0.02 * scale, 0), material);
-  thenar.scale.set(0.95, 1.3, 0.72);
-  thenar.position.set(-0.025 * side * scale, -0.018 * scale, 0.008 * scale);
+  const thenar = new THREE.Mesh(new THREE.IcosahedronGeometry(0.017 * scale, 0), material);
+  thenar.scale.set(0.95, 1.25, 0.7);
+  thenar.position.set(-0.022 * side * scale, -0.016 * scale, 0.007 * scale);
   group.add(thenar);
 
   // Muñeca: asoma entre la palma y el puño de la manga.
-  const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.027 * scale, 0.03 * scale, 0.07 * scale, 7, 1), material);
-  wrist.position.y = -0.07 * scale;
+  const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.023 * scale, 0.026 * scale, 0.05 * scale, 7, 1), material);
+  wrist.position.y = -0.06 * scale;
   group.add(wrist);
 
   for (let i = 0; i < FINGERS.length; i++) {
@@ -93,8 +93,8 @@ function makeHand(material, { grip = false, mirror = false, scale = 1 } = {}) {
     // Abiertos se curvan más hacia el meñique: la mano hace cuenco.
     const cup = grip ? 0 : def.curl;
     const bends = grip
-      ? [0.9 + i * 0.03, 1.02 - i * 0.02, 0.84 - i * 0.03]
-      : [0.28 + cup, 0.52 + cup, 0.4 + cup * 0.5];
+      ? [1.02 + i * 0.03, 1.08 - i * 0.02, 0.88 - i * 0.03]
+      : [0.18 + cup, 0.42 + cup, 0.34 + cup * 0.5];
     group.add(
       finger(material, {
         x: def.x * side,
@@ -113,14 +113,14 @@ function makeHand(material, { grip = false, mirror = false, scale = 1 } = {}) {
   // algo más abajo que los demás dedos.
   group.add(
     finger(material, {
-      x: -0.036 * side,
+      x: -0.031 * side,
       y: grip ? -0.002 : -0.014,
-      z: grip ? 0.019 : 0.01,
-      spread: (grip ? -0.95 : 1.0) * side,
-      tiltX: grip ? 0.34 : 0.12,
-      bends: grip ? [0.5, 0.86, 0.62] : [0.22, 0.36, 0.28],
-      lengths: [0.033, 0.027, 0.019],
-      radius: 0.0126,
+      z: grip ? 0.016 : 0.008,
+      spread: (grip ? -0.85 : 0.86) * side,
+      tiltX: grip ? 0.34 : 0.1,
+      bends: grip ? [0.55, 0.88, 0.64] : [0.18, 0.32, 0.24],
+      lengths: [0.029, 0.023, 0.016],
+      radius: 0.0103,
       scale,
       flat: 0.92,
     })
@@ -200,13 +200,13 @@ export class Viewmodel {
   }
 
   build() {
-    const scale = 1.15;
+    const scale = 1.0;
 
     // ------------------------------------------------------- brazo derecho
     // El asta pasa por el hueco del puño: la mano se coloca respecto al punto
     // de agarre. Eje X baja por el asta (pulgar arriba) y Z es la palma.
-    const elbowR = new THREE.Vector3(0.5, -0.62, -0.22);
-    const gripPoint = new THREE.Vector3(0.295, -0.245, -0.6);
+    const elbowR = new THREE.Vector3(0.54, -0.68, -0.18);
+    const gripPoint = new THREE.Vector3(0.335, -0.275, -0.62);
     const staffAxis = new THREE.Vector3(-0.12, 0.92, -0.3).normalize();
 
     const qR = handBasis(staffAxis.clone().negate(), new THREE.Vector3(-0.86, 0.05, 0.5));
@@ -214,29 +214,30 @@ export class Viewmodel {
     grip.position.copy(gripPoint).sub(new THREE.Vector3(0, 0.033, 0.032).multiplyScalar(scale).applyQuaternion(qR));
     grip.quaternion.copy(qR);
     // La manga acaba detrás de la muñeca: el puño de tela no se come la mano.
-    const wristR = grip.position.clone().add(new THREE.Vector3(0, -0.094 * scale, 0).applyQuaternion(qR));
+    const wristR = grip.position.clone().add(new THREE.Vector3(0, -0.072 * scale, 0).applyQuaternion(qR));
 
     this.armR = new THREE.Group();
-    this.armR.add(sleeve(elbowR, wristR, 0.046, this.sleeve, this.sleeveDark));
+    this.armR.add(sleeve(elbowR, wristR, 0.04, this.sleeve, this.sleeveDark));
     this.armR.add(grip);
 
     // ------------------------------------------------------ brazo izquierdo
     // Mano abierta en cuenco, palma hacia arriba y a la cámara: la chispa
-    // flota encima.
-    const leftScale = 1.0;
-    const wristL = new THREE.Vector3(-0.24, -0.203, -0.41);
-    const upL = new THREE.Vector3(0.1, 0.86, 0.45).normalize();
-    const fwdL = new THREE.Vector3(-0.62, 0, -0.78);
-    fwdL.addScaledVector(upL, -fwdL.dot(upL)).normalize();
-    const xL = new THREE.Vector3().crossVectors(fwdL, upL).normalize();
-    const qL = handBasis(xL, upL);
+    // flota encima. Los dedos apuntan hacia delante y algo hacia arriba, no a
+    // la cara, para que la mano se lea entera desde el borde inferior.
+    const leftScale = 0.82;
+    const wristL = new THREE.Vector3(-0.215, -0.16, -0.46);
+    const palmNormalL = new THREE.Vector3(0.2, 0.72, 0.66).normalize();
+    const fwdL = new THREE.Vector3(-0.2, 0.36, -0.91).normalize();
+    fwdL.addScaledVector(palmNormalL, -fwdL.dot(palmNormalL)).normalize();
+    const xL = new THREE.Vector3().crossVectors(fwdL, palmNormalL).normalize();
+    const qL = handBasis(xL, palmNormalL);
     const openHand = makeHand(this.skin, { mirror: true, scale: leftScale });
     openHand.position.copy(wristL);
     openHand.quaternion.copy(qL);
 
-    const cuffL = wristL.clone().add(new THREE.Vector3(0, -0.082, 0).applyQuaternion(qL));
+    const cuffL = wristL.clone().add(new THREE.Vector3(0, -0.074 * leftScale, 0).applyQuaternion(qL));
     this.armL = new THREE.Group();
-    this.armL.add(sleeve(new THREE.Vector3(-0.52, -0.62, -0.16), cuffL, 0.042, this.sleeve, this.sleeveDark));
+    this.armL.add(sleeve(new THREE.Vector3(-0.56, -0.62, -0.14), cuffL, 0.037, this.sleeve, this.sleeveDark));
     this.armL.add(openHand);
 
     // Chispa sobre la palma abierta.
@@ -249,7 +250,7 @@ export class Viewmodel {
       depthWrite: false,
     });
     this.ember = new THREE.Sprite(this.emberMat);
-    this.emberBase = new THREE.Vector3(0, 0.018, 0.1).multiplyScalar(leftScale).applyQuaternion(qL).add(wristL);
+    this.emberBase = new THREE.Vector3(0, 0.055, 0.075).multiplyScalar(leftScale).applyQuaternion(qL).add(wristL);
     this.emberBaseY = this.emberBase.y;
     this.ember.position.copy(this.emberBase);
     this.ember.scale.setScalar(0.13);

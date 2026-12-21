@@ -87,6 +87,19 @@ export function loadBakedMap(id, base = root) {
   }
 
   const world = createBakedWorld(meta, heights, biomes, colors, circles, floors);
+  // Lugares del mapa importado: el servidor los necesita para repartir tesoros
+  // temáticos y bots; los datos completos de la malla no se cargan aquí.
+  if (meta.estructuras) {
+    const ePath = path.join(dir, 'estructuras.json');
+    if (fs.existsSync(ePath)) {
+      try {
+        const desc = JSON.parse(fs.readFileSync(ePath, 'utf8'));
+        world.landmarks = (desc.landmarks || []).map((l) => ({ id: l.id, x: l.x, z: l.z }));
+      } catch {
+        /* sin lugares */
+      }
+    }
+  }
   cache.set(id, world);
   return world;
 }

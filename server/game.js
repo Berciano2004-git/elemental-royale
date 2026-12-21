@@ -860,35 +860,67 @@ function createRoom(options = {}) {
     return pickup;
   }
 
-  function generatePickups(world, spawns) {
-    const elements = [...ELEMENT_KEYS, ...ELEMENT_KEYS];
-    for (let i = elements.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [elements[i], elements[j]] = [elements[j], elements[i]];
-    }
+  // Poder que pide cada bioma: bosque → naturaleza, desierto → tierra,
+  // orilla y agua → agua, alta montaña → rayo, nieve → hielo.
+  const BIOME_ELEMENTS = {
+    forest: ['nature', 'nature', 'wind'],
+    grass: ['nature', 'wind', 'earth'],
+    desert: ['earth', 'earth', 'fire'],
+    beach: ['water', 'water', 'wind'],
+    water: ['water', 'water', 'ice'],
+    highland: ['wind', 'lightning', 'earth'],
+    mountain: ['lightning', 'ice', 'wind'],
+    snow: ['ice', 'ice', 'water'],
+  };
+  // Poder fijo de cada lugar: la Grieta del Vacío da oscuridad, el Templo
+  // Antiguo viento, etc.
+  const PLACE_ELEMENTS = {
+    grieta: 'dark', templo: 'wind', santuario: 'nature', ygg: 'nature',
+    aldea: 'nature', ciudad: 'lightning', circulo: 'lightning', arena: 'fire',
+    cueva: 'dark', cementerio: 'dark', bruma: 'water', ruinasd: 'earth',
+    colinas: 'earth', puente: 'water',
+    poi0: 'lightning', poi1: 'wind', poi2: 'earth', poi3: 'nature',
+    poi4: 'water', poi5: 'dark', poi6: 'water', poi7: 'nature',
+    poi8: 'lightning', poi9: 'water', poi10: 'lightning', poi11: 'wind',
+    poi12: 'earth', poi13: 'fire', poi14: 'earth', poi15: 'ice',
+    poi16: 'ice', poi17: 'water', poi18: 'water', poi19: 'wind',
+    'Arena Antigua': 'fire', 'Volcán Dormido': 'fire', 'Ruinas del Sol': 'earth',
+    'Santuario Verde': 'nature', 'Torre Arcana': 'lightning', 'Aldea Olvidada': 'nature',
+  };
+  function elementForBiome(biome) {
+    const list = BIOME_ELEMENTS[biome] || ELEMENT_KEYS;
+    return list[(Math.random() * list.length) | 0];
+  }
+  function elementForPlace(landmark, world) {
+    const key = landmark.id || landmark.name;
+    if (PLACE_ELEMENTS[key]) return PLACE_ELEMENTS[key];
+    const biome = typeof world.biomeAt === 'function' ? world.biomeAt(landmark.x, landmark.z) : null;
+    return elementForBiome(biome);
+  }
 
+  function generatePickups(world, spawns) {
     const half = world.halfSize ?? HALF_WORLD;
     const randomLand = () => {
       for (let attempt = 0; attempt < 60; attempt++) {
         const x = (Math.random() * 2 - 1) * (half - 90);
         const z = (Math.random() * 2 - 1) * (half - 90);
         if (!world.canStand(x, z, 3.4)) continue;
-        if (state.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < 46)) continue;
-        return { x, z };
+        if (state.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < 30)) continue;
+        const biome = typeof world.biomeAt === 'function' ? world.biomeAt(x, z) : null;
+        return { x, z, biome };
       }
       return null;
     };
 
-    // La densidad se mantiene: un mapa 11 veces mayor necesita más botín.
+    // Más cristales que antes y repartidos por todos los biomas.
     const areaFactor = ((world.size || 2400) / 2400) ** 2;
-    const powerCount = Math.min(400, Math.round(74 * areaFactor));
-    const healCount = Math.min(120, Math.round(22 * areaFactor));
+    const powerCount = Math.min(520, Math.round(96 * areaFactor));
+    const healCount = Math.min(110, Math.round(24 * areaFactor));
 
     for (let i = 0; i < powerCount; i++) {
       const spot = randomLand();
       if (!spot) continue;
-      const element = elements[i % elements.length];
-      spawnPickup('power', element, rollRarity(), spot.x, spot.z);
+      spawnPickup('power', elementForBiome(spot.biome), rollRarity(), spot.x, spot.z);
     }
 
     for (let i = 0; i < healCount; i++) {
@@ -897,23 +929,26 @@ function createRoom(options = {}) {
       spawnPickup('heal', null, 'common', spot.x, spot.z);
     }
 
-    // Tesoros cerca de los lugares especiales: mejor rareza.
+    // Tesoros temáticos alrededor de cada lugar: cuatro cristales del elemento
+    // del lugar, con mejor rareza.
     for (const landmark of world.landmarks) {
-      for (let i = 0; i < 2; i++) {
+      const element = elementForPlace(landmark, world);
+      for (let i = 0; i < 4; i++) {
         const angle = Math.random() * Math.PI * 2;
-        const dist = 12 + Math.random() * 20;
+        const dist = 12 + Math.random() * 26;
         const x = landmark.x + Math.cos(angle) * dist;
         const z = landmark.z + Math.sin(angle) * dist;
         if (!world.canStand(x, z, 3.4)) continue;
         const rarity = Math.random() < 0.22 ? 'legendary' : Math.random() < 0.5 ? 'epic' : 'rare';
-        spawnPickup('power', ELEMENT_KEYS[(Math.random() * ELEMENT_KEYS.length) | 0], rarity, x, z);
+        spawnPickup('power', element, rarity, x, z);
       }
     }
 
-    // Un poder y un cristal de vida junto a cada punto de aparición.
+    // Un poder temático y un cristal de vida junto a cada punto de aparición.
     for (const spawn of spawns) {
       const near = findOpenSpot(world, spawn.x + (Math.random() - 0.5) * 40, spawn.z + (Math.random() - 0.5) * 40, Math.random, 6);
-      spawnPickup('power', ELEMENT_KEYS[(Math.random() * ELEMENT_KEYS.length) | 0], rollRarity(), near.x, near.z);
+      const biome = typeof world.biomeAt === 'function' ? world.biomeAt(near.x, near.z) : null;
+      spawnPickup('power', elementForBiome(biome), rollRarity(), near.x, near.z);
       const nearHeal = findOpenSpot(world, spawn.x, spawn.z, Math.random, 14);
       spawnPickup('heal', null, 'common', nearHeal.x, nearHeal.z);
     }

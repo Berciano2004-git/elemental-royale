@@ -171,7 +171,10 @@ El mapa principal es el **Mapa de Aventura** (`assets/maps/aventura/`): una isla
 y la vegetación del documento original. La tormenta, el botín y los puntos de aparición se
 reparten por esa isla en cada partida. El mago mide unos 2,2 u: un árbol mediano (8–9 u)
 viene a medir cuatro magos, y las escaleras, terrazas y puentes de las estructuras se pueden
-subir a pie.
+subir a pie. Los ríos tienen calado para nadar. Los cristales de poder siguen el bioma
+(naturaleza en bosques, tierra en desierto, agua en ríos y orillas, hielo en la nieve y rayo
+en la montaña) y cada lugar tiene su poder fijo: oscuridad en la Grieta, viento en el Templo,
+fuego en la Arena, tierra en las Ruinas… La tormenta se ve como un muro morado desde lejos.
 
 El servidor arranca con `aventura` por defecto. Con `MAPA=proc npm run dev` se juega la isla
 procedural de siempre, que cada partida genera distinta a partir de una semilla:
