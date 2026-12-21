@@ -597,26 +597,48 @@ export class WorldView {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
-      // Antes el muro tenía 46 bandas y no se apagaba con la distancia: de lejos
-      // rayaba el horizonte y de cerca tapaba la pantalla. Ahora se ve solo a
-      // media distancia, con bandas anchas y suaves, y desaparece cuando el
-      // mago está pegado a él (la viñeta y el HUD ya avisan del peligro).
+      // Muro de tormenta: cortina oscura de nubes violáceas con remolinos y
+      // rayos claros a escala métrica, para que tenga detalle tanto de lejos
+      // como cuando se acerca. Antes el patrón iba en UV (se estiraba con el
+      // radio de la tormenta) y el color claro sobre el cielo lo volvía una
+      // gasa lavanda plana de cerca. Solo se desvanece a menos de 7 m, cuando
+      // la cámara ya está pegada o cruzando el muro.
       fragmentShader: /* glsl */ `
         uniform float uTime;
         varying vec2 vUv;
         varying vec3 vWorld;
         void main() {
-          float band = sin(vUv.y * 11.0 - uTime * 1.6 + sin(vUv.x * 13.0 + uTime * 0.7) * 1.8) * 0.5 + 0.5;
-          float streaks = sin(vUv.x * 90.0 + uTime * 2.2) * 0.5 + 0.5;
-          float edge = smoothstep(0.0, 0.1, vUv.y) * smoothstep(1.0, 0.82, vUv.y);
-          // La cima del muro arde más clara para que se lea desde lejos.
-          float crown = smoothstep(0.55, 1.0, vUv.y) * 0.35;
+          float h = vUv.y;
+          float wx = vWorld.x;
+          float wz = vWorld.z;
+          float t = uTime;
           float dist = distance(vWorld, cameraPosition);
-          float near = smoothstep(3.0, 26.0, dist);
+          // De cerca manda el patrón en metros (remolinos y bolsas de nubes de
+          // ~10–25 m); de lejos se cambia a un patrón estable en UV para que
+          // no parpadee en el horizonte.
+          float detail = 1.0 - smoothstep(900.0, 3600.0, dist);
+          float swirlFar = 0.5 + 0.25 * sin(h * 19.0 - t * 1.5 + sin(vUv.x * 26.0 + t * 0.35) * 2.1);
+          float swirlNear = sin(wx * 0.075 + wz * 0.06 + h * 21.0 + t * 0.8)
+                          + sin(wz * 0.12 - wx * 0.095 - h * 33.0 - t * 1.15)
+                          + sin((wx + wz) * 0.17 + h * 48.0 + t * 0.55);
+          swirlNear = swirlNear / 3.0 * 0.5 + 0.5;
+          float swirl = mix(swirlFar, swirlNear, detail);
+          float band = 0.5 + 0.5 * sin(h * 44.0 - t * 1.7 + sin((wx - wz) * 0.05 + t * 0.5) * 2.0);
+          float streak = smoothstep(0.55, 0.86, swirl) * (0.35 + 0.65 * band);
+          // Chispas de rayo en vertical, finas y onduladas.
+          float bolt = pow(max(0.0, sin(wx * 0.085 + wz * 0.065 + sin(h * 15.0 + t * 1.1) * 2.4 + t * 1.25)), 8.0);
+          bolt *= detail * (0.45 + 0.55 * band);
+          float crown = smoothstep(0.6, 1.0, h);
+          float edge = smoothstep(0.0, 0.06, h) * smoothstep(1.0, 0.92, h);
+          vec3 dark = vec3(0.07, 0.025, 0.17);
+          vec3 mid = vec3(0.25, 0.085, 0.48);
+          vec3 glow = vec3(0.68, 0.46, 1.0);
+          vec3 color = mix(dark, mid, 0.28 + swirl * 0.5 + band * 0.14);
+          color += glow * (streak * 0.55 + bolt * 0.95 + crown * 0.14);
+          float near = smoothstep(1.5, 7.0, dist);
           float far = 1.0 - smoothstep(5200.0, 9000.0, dist);
-          vec3 color = mix(vec3(0.26, 0.07, 0.5), vec3(0.78, 0.5, 1.0), band);
-          color += vec3(0.35, 0.2, 0.55) * streaks * 0.35 + vec3(0.5, 0.35, 0.8) * crown;
-          gl_FragColor = vec4(color, (0.24 + band * 0.34 + streaks * 0.08) * edge * near * far);
+          float alpha = (0.7 + streak * 0.18 + bolt * 0.08) * edge * near * far;
+          gl_FragColor = vec4(color, alpha);
         }
       `,
     });
