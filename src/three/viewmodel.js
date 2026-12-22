@@ -211,7 +211,9 @@ export class Viewmodel {
     const gripPoint = new THREE.Vector3(0.335, -0.275, -0.62);
     const staffAxis = new THREE.Vector3(-0.12, 0.92, -0.3).normalize();
 
-    const qR = handBasis(staffAxis.clone().negate(), new THREE.Vector3(-0.86, 0.05, 0.5));
+    // Palma hacia el asta (izquierda y algo al frente) y dorso hacia la
+    // cámara: así se ve el revés de la mano y los nudillos, no solo los dedos.
+    const qR = handBasis(staffAxis.clone().negate(), new THREE.Vector3(-0.9, 0.0, -0.42));
     const grip = makeHand(this.skin, { grip: true, scale });
     grip.position.copy(gripPoint).sub(new THREE.Vector3(0, 0.033, 0.032).multiplyScalar(scale).applyQuaternion(qR));
     grip.quaternion.copy(qR);
