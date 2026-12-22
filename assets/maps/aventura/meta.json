@@ -206,9 +206,10 @@
     }
   ],
   "colisiones": [],
-  "generado": "2026-12-21T12:07:41.571Z",
+  "generado": "2026-12-22T07:36:06.715Z",
   "estructuras": true,
   "circulos": true,
   "principal": true,
-  "pisos": true
+  "pisos": true,
+  "solido": true
 }

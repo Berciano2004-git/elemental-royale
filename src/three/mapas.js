@@ -95,7 +95,32 @@ export async function cargarMapa(id) {
     estructuras = { desc, bin: eBin, base: new URL(`maps/${id}/`, document.baseURI).href };
   }
 
-  const world = createBakedWorld(meta, heights, biomes, colors, circles, floors);
+  // Sólido de colisión: tramos verticales por celda de 1 m y columnas de
+  // árboles y rocas. Cliente y servidor usan exactamente los mismos bytes.
+  let solid = null;
+  if (meta.solido) {
+    const sUrl = new URL(`maps/${id}/solido.json?v=${ver}`, document.baseURI).href;
+    const sRes = await fetch(sUrl);
+    if (sRes.ok) {
+      const desc = await sRes.json();
+      const sBinUrl = new URL(`maps/${id}/solido.bin?v=${ver}`, document.baseURI).href;
+      const sBinRes = await fetch(sBinUrl);
+      if (sBinRes.ok) {
+        const sBin = await sBinRes.arrayBuffer();
+        solid = {
+          cell: desc.cell,
+          precision: desc.precision,
+          size: desc.size,
+          keys: new Uint32Array(sBin, desc.keysOff, desc.count),
+          starts: new Uint32Array(sBin, desc.startsOff, desc.count + 1),
+          spans: new Int16Array(sBin, desc.spansOff, desc.spans * 2),
+          trees: desc.treeCount ? new Float32Array(sBin, desc.treeOff, desc.treeCount * 4) : new Float32Array(0),
+        };
+      }
+    }
+  }
+
+  const world = createBakedWorld(meta, heights, biomes, colors, circles, floors, solid);
   world.estructuras = estructuras;
   cache.set(id, world);
   return world;

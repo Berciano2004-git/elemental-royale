@@ -223,6 +223,10 @@ minimapa los usan tal cual. Las estructuras están en `estructuras.bin` y `estru
   hacia arriba de las estructuras (escalones, terrazas, suelos y puentes). Cliente y
   servidor los comparten para subir escaleras y caminar sobre los edificios; se rehacen con
   `npm run mapa:pisos`.
+- **Sólido de colisión**: `solido.bin` y `solido.json` guardan, por celda de 1 m, los tramos
+  verticales que ocupan muros, suelos, tejados, escalones y columnas, más una lista de
+  árboles y rocas como columnas cilíndricas. El mago no atraviesa nada, pero sí sube
+  escalones y terrazas de hasta 1,35 u; se rehace con `npm run mapa:solido`.
 - `meta.json` incluye las 48 apariciones, la tormenta y el minimapa (`minimapa.png`).
 
 Esa carpeta no la genera el horneado normal: son archivos ya hechos. El juego dibuja los

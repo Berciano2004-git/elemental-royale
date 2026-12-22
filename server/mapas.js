@@ -86,7 +86,29 @@ export function loadBakedMap(id, base = root) {
     }
   }
 
-  const world = createBakedWorld(meta, heights, biomes, colors, circles, floors);
+  // Sólido de colisión: tramos verticales por celda de 1 m (muros, suelos,
+  // tejados, escalones) y columnas de árboles y rocas.
+  let solid = null;
+  if (meta.solido) {
+    const sJsonPath = path.join(dir, 'solido.json');
+    const sBinPath = path.join(dir, 'solido.bin');
+    if (fs.existsSync(sJsonPath) && fs.existsSync(sBinPath)) {
+      const desc = JSON.parse(fs.readFileSync(sJsonPath, 'utf8'));
+      const sBuffer = fs.readFileSync(sBinPath);
+      const ab = sBuffer.buffer.slice(sBuffer.byteOffset, sBuffer.byteOffset + sBuffer.byteLength);
+      solid = {
+        cell: desc.cell,
+        precision: desc.precision,
+        size: desc.size,
+        keys: new Uint32Array(ab, desc.keysOff, desc.count),
+        starts: new Uint32Array(ab, desc.startsOff, desc.count + 1),
+        spans: new Int16Array(ab, desc.spansOff, desc.spans * 2),
+        trees: desc.treeCount ? new Float32Array(ab, desc.treeOff, desc.treeCount * 4) : new Float32Array(0),
+      };
+    }
+  }
+
+  const world = createBakedWorld(meta, heights, biomes, colors, circles, floors, solid);
   // Lugares del mapa importado: el servidor los necesita para repartir tesoros
   // temáticos y bots; los datos completos de la malla no se cargan aquí.
   if (meta.estructuras) {

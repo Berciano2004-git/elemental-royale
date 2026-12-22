@@ -8,7 +8,7 @@ export const BIOME_NAMES = ['water', 'beach', 'desert', 'grass', 'forest', 'high
 // Humedad aproximada por bioma: el render la usa para mezclar los dos tonos.
 const BIOME_MOISTURE = [0.5, 0.55, 0.22, 0.5, 0.74, 0.44, 0.4, 0.4];
 
-export function createBakedWorld(meta, heights, biomes, colors = null, circlesRaw = null, floorsRaw = null) {
+export function createBakedWorld(meta, heights, biomes, colors = null, circlesRaw = null, floorsRaw = null, solidRaw = null) {
   const size = meta.size;
   const halfSize = size / 2;
   const cells = meta.cells;
@@ -168,7 +168,135 @@ export function createBakedWorld(meta, heights, biomes, colors = null, circlesRa
     const base = terrainAt(x, z);
     if (refY === undefined) return base;
     const floor = floorAt(x, z, refY);
-    return floor !== null && floor > base ? floor : base;
+    let top = floor !== null && floor > base ? floor : base;
+    if (solid) {
+      const sTop = solidTopAt(x, z, refY);
+      if (sTop !== null && sTop > top) top = sTop;
+    }
+    return top;
+  }
+
+  // Sólido de colisión del mapa importado: por celda de 1 m, los tramos de
+  // altura que ocupan muros, suelos, tejados, escalones y columnas; aparte,
+  // una lista de árboles y rocas como columnas cilíndricas (x, z, radio, copa).
+  // El mago no puede cruzar ningún tramo a la altura de su cuerpo, pero sí
+  // subir por escalones, rampas y terrazas cuyo borde no pase del alto de paso.
+  const BODY_HEIGHT = 2.2;
+  const solid = solidRaw && solidRaw.keys && solidRaw.keys.length ? solidRaw : null;
+  const solidCell = solid ? solid.cell || 1 : 1;
+  const solidPrec = solid ? solid.precision || 10 : 10;
+  const solidW = solid ? Math.round(size / solidCell) : 0;
+  const trees = solid && solid.trees && solid.trees.length ? solid.trees : null;
+  const treeCount = trees ? Math.floor(trees.length / 4) : 0;
+  const TG = 32;
+  const TGN = treeCount ? Math.ceil(size / TG) : 0;
+  const treeGrid = treeCount ? new Map() : null;
+  if (treeGrid) {
+    for (let i = 0; i < treeCount; i++) {
+      const tx = trees[i * 4];
+      const tz = trees[i * 4 + 1];
+      const r = Math.min(40, trees[i * 4 + 2]) + 4;
+      const x0 = Math.max(0, Math.floor((tx - r + halfSize) / TG));
+      const x1 = Math.min(TGN - 1, Math.floor((tx + r + halfSize) / TG));
+      const z0 = Math.max(0, Math.floor((tz - r + halfSize) / TG));
+      const z1 = Math.min(TGN - 1, Math.floor((tz + r + halfSize) / TG));
+      for (let gz = z0; gz <= z1; gz++) {
+        for (let gx = x0; gx <= x1; gx++) {
+          const k = gz * TGN + gx;
+          let list = treeGrid.get(k);
+          if (!list) treeGrid.set(k, (list = []));
+          list.push(i);
+        }
+      }
+    }
+  }
+
+  function solidRangeAt(x, z) {
+    if (!solid) return null;
+    const gx = Math.floor((x + halfSize) / solidCell);
+    const gz = Math.floor((z + halfSize) / solidCell);
+    if (gx < 0 || gz < 0 || gx >= solidW || gz >= solidW) return null;
+    const key = gz * solidW + gx;
+    const keys = solid.keys;
+    let lo = 0;
+    let hi = keys.length - 1;
+    while (lo <= hi) {
+      const m = (lo + hi) >> 1;
+      const v = keys[m];
+      if (v === key) return { a: solid.starts[m], b: solid.starts[m + 1] };
+      if (v < key) lo = m + 1;
+      else hi = m - 1;
+    }
+    return null;
+  }
+
+  // ¿Hay algo sólido en la columna (x,z) que estorbe al cuerpo que va de
+  // `refY` (pies) hacia arriba? El límite de paso deja subir escalones.
+  function solidBlockedAt(x, z, refY, pad = 0, step = FLOOR_STEP) {
+    if (!solid) return false;
+    const limit = refY + step + 0.05;
+    const head = refY + BODY_HEIGHT;
+    const r = solidRangeAt(x, z);
+    if (r) {
+      for (let k = r.a; k < r.b; k++) {
+        const lo = solid.spans[k * 2] / solidPrec;
+        const hi = solid.spans[k * 2 + 1] / solidPrec;
+        if (hi > limit && lo < head) return true;
+      }
+    }
+    if (treeGrid) {
+      const gx = Math.floor((x + halfSize) / TG);
+      const gz = Math.floor((z + halfSize) / TG);
+      if (gx >= 0 && gz >= 0 && gx < TGN && gz < TGN) {
+        const list = treeGrid.get(gz * TGN + gx);
+        if (list) {
+          for (let n = 0; n < list.length; n++) {
+            const o = list[n] * 4;
+            const dx = x - trees[o];
+            const dz = z - trees[o + 1];
+            const rr = trees[o + 2] + pad;
+            if (dx * dx + dz * dz >= rr * rr) continue;
+            if (trees[o + 3] > limit && terrainAt(x, z) < head) return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  // Techo pisable más alto que el mago alcanza desde `refY` (suelos de piedra,
+  // rocas bajas, copas de troncos cortados), o null si no hay ninguno.
+  function solidTopAt(x, z, refY, step = FLOOR_STEP) {
+    if (!solid) return null;
+    const limit = refY + step + 0.001;
+    const ground = terrainAt(x, z);
+    let best = null;
+    const r = solidRangeAt(x, z);
+    if (r) {
+      for (let k = r.a; k < r.b; k++) {
+        const hi = solid.spans[k * 2 + 1] / solidPrec;
+        if (hi <= limit && hi > ground + 0.25 && (best === null || hi > best)) best = hi;
+      }
+    }
+    if (treeGrid) {
+      const gx = Math.floor((x + halfSize) / TG);
+      const gz = Math.floor((z + halfSize) / TG);
+      if (gx >= 0 && gz >= 0 && gx < TGN && gz < TGN) {
+        const list = treeGrid.get(gz * TGN + gx);
+        if (list) {
+          for (let n = 0; n < list.length; n++) {
+            const o = list[n] * 4;
+            const dx = x - trees[o];
+            const dz = z - trees[o + 1];
+            const rr = trees[o + 2] * 0.9;
+            if (dx * dx + dz * dz >= rr * rr) continue;
+            const top = trees[o + 3];
+            if (top <= limit && top > ground + 0.25 && (best === null || top > best)) best = top;
+          }
+        }
+      }
+    }
+    return best;
   }
 
   function biomeIndexAt(x, z) {
@@ -269,22 +397,86 @@ export function createBakedWorld(meta, heights, biomes, colors = null, circlesRa
     return slopeAt(x, z) > maxSlope;
   }
 
-  function canStand(x, z, radius = 2) {
-    // Dentro de una estructura (bajo un tejado, en una terraza, escalera o
-    // puente) se puede estar aunque los círculos de colisión del documento
-    // tapicen el interior; la altura la decide floorAt/heightAt.
-    if (floorLayersAt(x, z)) return inBounds(x, z);
-    if (terrainBlocked(x, z)) return false;
-    const r = radius * 0.55;
+  function canStand(x, z, radius = 2, refY = undefined) {
+    if (!inBounds(x, z)) return false;
+    if (!solid) {
+      // Mapa sin sólido horneado: comportamiento anterior.
+      if (floorLayersAt(x, z)) return true;
+      if (terrainBlocked(x, z)) return false;
+      const r0 = radius * 0.55;
+      if (terrainBlocked(x + r0, z) || terrainBlocked(x - r0, z) || terrainBlocked(x, z + r0) || terrainBlocked(x, z - r0)) {
+        return false;
+      }
+      return !colliderBlocked(x, z, radius);
+    }
+    const hasRef = typeof refY === 'number' && Number.isFinite(refY);
+    const ground = terrainAt(x, z);
+    const ref = hasRef ? refY : ground;
+    // Sobre una construcción (piso de piedra, terraza, puente, escalera,
+    // roca baja o tocón) no importan la pendiente ni el agua de debajo.
+    const floor = floorAt(x, z, ref);
+    const sTop = solidTopAt(x, z, ref);
+    const built = hasRef
+      ? (floor !== null && floor > ground + 0.05) || sTop !== null
+      : floorLayersAt(x, z) !== null || sTop !== null;
+    if (!built) {
+      if (terrainBlocked(x, z)) return false;
+      const r = radius * 0.55;
+      if (terrainBlocked(x + r, z) || terrainBlocked(x - r, z) || terrainBlocked(x, z + r) || terrainBlocked(x, z - r)) {
+        return false;
+      }
+    }
+    // Muros, columnas, escalones altos, troncos y rocas a la altura del cuerpo.
+    if (solidBlockedAt(x, z, ref, radius * 0.5)) return false;
+    const pr = radius * 0.6;
     if (
-      terrainBlocked(x + r, z) ||
-      terrainBlocked(x - r, z) ||
-      terrainBlocked(x, z + r) ||
-      terrainBlocked(x, z - r)
+      solidBlockedAt(x + pr, z, ref) ||
+      solidBlockedAt(x - pr, z, ref) ||
+      solidBlockedAt(x, z + pr, ref) ||
+      solidBlockedAt(x, z - pr, ref)
     ) {
       return false;
     }
-    return !colliderBlocked(x, z, radius);
+    return true;
+  }
+
+  // En el agua el nadador ocupa desde la superficie hasta unos 2 m abajo: un
+  // muro, columna o tronco en esa franja frena igual que a pie.
+  function solidWaterBlocked(x, z, radius) {
+    if (!solid) return colliderBlocked(x, z, radius);
+    const y0 = seaLevel - 2.2;
+    const y1 = seaLevel + 0.4;
+    const test = (px, pz, pad) => {
+      const r = solidRangeAt(px, pz);
+      if (r) {
+        for (let k = r.a; k < r.b; k++) {
+          const lo = solid.spans[k * 2] / solidPrec;
+          const hi = solid.spans[k * 2 + 1] / solidPrec;
+          if (hi > y0 && lo < y1) return true;
+        }
+      }
+      if (treeGrid) {
+        const gx = Math.floor((px + halfSize) / TG);
+        const gz = Math.floor((pz + halfSize) / TG);
+        if (gx >= 0 && gz >= 0 && gx < TGN && gz < TGN) {
+          const list = treeGrid.get(gz * TGN + gx);
+          if (list) {
+            for (let n = 0; n < list.length; n++) {
+              const o = list[n] * 4;
+              const dx = px - trees[o];
+              const dz = pz - trees[o + 1];
+              const rr = trees[o + 2] + pad;
+              if (dx * dx + dz * dz >= rr * rr) continue;
+              if (trees[o + 3] > y0 && terrainAt(px, pz) < y1) return true;
+            }
+          }
+        }
+      }
+      return false;
+    };
+    if (test(x, z, radius * 0.5)) return true;
+    const pr = radius * 0.6;
+    return test(x + pr, z, 0) || test(x - pr, z, 0) || test(x, z + pr, 0) || test(x, z - pr, 0);
   }
 
   function canSwim(x, z, radius = 2) {
@@ -299,7 +491,7 @@ export function createBakedWorld(meta, heights, biomes, colors = null, circlesRa
     ) {
       return false;
     }
-    return !colliderBlocked(x, z, radius);
+    return !solidWaterBlocked(x, z, radius);
   }
 
   function canWade(x, z, radius = 2) {
@@ -315,13 +507,15 @@ export function createBakedWorld(meta, heights, biomes, colors = null, circlesRa
     ) {
       return false;
     }
-    return !colliderBlocked(x, z, radius);
+    return !solidWaterBlocked(x, z, radius);
   }
 
   return {
     baked: true,
     hasColors: !!colors,
     hasCircles: circleCount > 0,
+    hasSolid: !!solid,
+    solidBlockedAt,
     mapId: meta.id || null,
     name: meta.name || meta.id || 'Mapa',
     size,
