@@ -904,12 +904,12 @@ function createRoom(options = {}) {
 
   function generatePickups(world, spawns) {
     const half = world.halfSize ?? HALF_WORLD;
-    const randomLand = () => {
-      for (let attempt = 0; attempt < 60; attempt++) {
+    const randomLand = (minDist = 30) => {
+      for (let attempt = 0; attempt < 90; attempt++) {
         const x = (Math.random() * 2 - 1) * (half - 90);
         const z = (Math.random() * 2 - 1) * (half - 90);
         if (!world.canStand(x, z, 3.4)) continue;
-        if (state.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < 30)) continue;
+        if (state.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < minDist)) continue;
         const biome = typeof world.biomeAt === 'function' ? world.biomeAt(x, z) : null;
         return { x, z, biome };
       }
@@ -918,8 +918,8 @@ function createRoom(options = {}) {
 
     // Más cristales que antes y repartidos por todos los biomas.
     const areaFactor = ((world.size || 2400) / 2400) ** 2;
-    const powerCount = Math.min(520, Math.round(96 * areaFactor));
-    const healCount = Math.min(110, Math.round(24 * areaFactor));
+    const powerCount = Math.min(1000, Math.round(140 * areaFactor));
+    const healCount = Math.min(260, Math.round(48 * areaFactor));
 
     for (let i = 0; i < powerCount; i++) {
       const spot = randomLand();
@@ -928,7 +928,7 @@ function createRoom(options = {}) {
     }
 
     for (let i = 0; i < healCount; i++) {
-      const spot = randomLand();
+      const spot = randomLand(18);
       if (!spot) continue;
       spawnPickup('heal', null, 'common', spot.x, spot.z);
     }

@@ -319,7 +319,7 @@ usa exactamente el mismo umbral para predecir. La orilla no es un muro: `canStan
 
 ### 5.3 Cristales y economía
 
-- 74 cristales de poder y 22 de vida repartidos por tierra, más tesoros junto a cada lugar
+- Hasta 1000 cristales de poder y 260 de vida repartidos por tierra, más tesoros junto a cada lugar
   especial y un poder + una vida junto a cada aparición.
 - Recoger es automático a menos de 8 unidades.
 - Dos huecos de poder. Si ambos están llenos, el nuevo sustituye al activo y el antiguo cae al
