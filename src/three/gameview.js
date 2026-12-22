@@ -236,8 +236,11 @@ export class GameView {
 
   // La niebla y el plano lejano siguen la escala del mapa: con 8 km, la niebla
   // del mapa pequeño dejaría el horizonte a media isla.
-  applyWorldScale(size) {
-    this.scene.fog = new THREE.Fog(0xcfe7f2, size * 0.27, size * 0.77);
+  applyWorldScale(size, worldData = null) {
+    // El mapa importado lleva la niebla del documento original (setHour(10)).
+    const imported = !!(worldData && worldData.estructuras);
+    this.scene.fog = new THREE.Fog(imported ? 0xa1c2df : 0xcfe7f2, size * 0.27, size * 0.77);
+    this.renderer.toneMappingExposure = imported ? 1.0 : 0.98;
     this.camera.far = size * 1.6;
     this.camera.updateProjectionMatrix();
   }
@@ -258,7 +261,7 @@ export class GameView {
     this.matchActive = true;
     // Con mapa importado el terreno viaja horneado; si no, se genera con la semilla.
     this.worldData = data.map ? await cargarMapa(data.map) : createWorld(data.seed);
-    this.applyWorldScale(this.worldData.size || 2400);
+    this.applyWorldScale(this.worldData.size || 2400, this.worldData);
 
     // La construcción es síncrona para que la partida no se quede colgada
     // si la pestaña está en segundo plano (los temporizadores se pausan).
@@ -855,7 +858,7 @@ export class GameView {
       this.aimMarker.scale.setScalar(pulse);
     }
 
-    this.world.update(dt, time, this.camera);
+    this.world.update(dt, time, this.camera, this.renderer);
     if (this.effects && snap) {
       this.effects.syncProjectiles(snap.projs || [], dt);
       this.effects.syncZones(snap.zones || [], dt);
